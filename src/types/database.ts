@@ -34,6 +34,12 @@ export interface SpecialAwardRow {
   created_at: string;
 }
 
+export interface AdminBonusItem {
+  id: string;
+  name: string;
+  points: number;
+}
+
 export interface ParticipantRow {
   id: string;
   group_id: string;
@@ -41,6 +47,8 @@ export interface ParticipantRow {
   name_or_class: string;
   performance_item: string;
   display_order: number;
+  admin_bonuses: AdminBonusItem[];
+  is_overtime: boolean;
   created_at: string;
 }
 
@@ -103,6 +111,10 @@ export interface SettlementResultRow {
   is_trimmed: boolean;
   dropped_low: number | null;
   dropped_high: number | null;
+  judges_average: number | null;
+  admin_bonus_total: number;
+  admin_bonus_detail: string;
+  overtime_penalty: number;
   final_average: number | null;
   rank_number: number | null;
   rank_label: string;
@@ -142,6 +154,10 @@ export interface SettleGroupWebhookResultItem {
   participantName: string;
   performanceItem: string;
   judgesBreakdown: string;
+  judgesAverage: number | null;
+  adminBonusTotal: number;
+  adminBonusDetail: string;
+  overtimePenalty: number;
   finalAverage: number | null;
   rank: string;
   awards: string[];

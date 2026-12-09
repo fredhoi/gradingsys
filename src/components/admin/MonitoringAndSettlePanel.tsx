@@ -161,6 +161,8 @@ export function MonitoringAndSettlePanel({
           participantName: p.name_or_class,
           performanceItem: p.performance_item,
           submissions: pSubmissions,
+          adminBonuses: p.admin_bonuses ?? [],
+          isOvertime: Boolean(p.is_overtime),
         };
       });
 
@@ -191,6 +193,10 @@ export function MonitoringAndSettlePanel({
           is_trimmed: res.isTrimmed,
           dropped_low: res.droppedLow,
           dropped_high: res.droppedHigh,
+          judges_average: res.judgesAverage,
+          admin_bonus_total: res.adminBonusTotal,
+          admin_bonus_detail: res.adminBonusDetail,
+          overtime_penalty: res.overtimePenalty,
           final_average: res.finalAverage,
           rank_number: res.rankNumber,
           rank_label: res.rank,
@@ -269,6 +275,10 @@ export function MonitoringAndSettlePanel({
         participantName: r.participant_name,
         performanceItem: r.performance_item,
         judgesBreakdown: r.judges_breakdown,
+        judgesAverage: r.judges_average ?? r.final_average,
+        adminBonusTotal: Number(r.admin_bonus_total ?? 0),
+        adminBonusDetail: r.admin_bonus_detail ?? "",
+        overtimePenalty: Number(r.overtime_penalty ?? 0) > 0 ? -Number(r.overtime_penalty) : 0,
         finalAverage: r.final_average,
         rank: r.rank_label,
         awards: r.awards,
@@ -379,6 +389,27 @@ export function MonitoringAndSettlePanel({
                       <div className="text-[11px] text-slate-400 truncate max-w-[220px]">
                         {p.performance_item}
                       </div>
+                      {((p.admin_bonuses?.length ?? 0) > 0 || p.is_overtime) && (
+                        <div className="flex flex-wrap gap-1 mt-1">
+                          {(p.admin_bonuses ?? []).length > 0 && (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono text-[10px] font-semibold">
+                              行政{" "}
+                              {(() => {
+                                const sum = (p.admin_bonuses ?? []).reduce(
+                                  (a, b) => a + Number(b.points),
+                                  0
+                                );
+                                return sum >= 0 ? `+${sum}` : sum;
+                              })()}
+                            </span>
+                          )}
+                          {p.is_overtime && (
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono text-[10px] font-semibold">
+                              超時 -5
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </td>
                     {activeJudges.map((j) => {
                       const sub = submissionMap.get(`${p.id}::${j.id}`);
@@ -453,7 +484,10 @@ export function MonitoringAndSettlePanel({
                   <th className="px-3.5 py-2.5">名次</th>
                   <th className="px-3.5 py-2.5">參賽者 / 表演項目</th>
                   <th className="px-3.5 py-2.5">各評審加權明細</th>
-                  <th className="px-3.5 py-2.5 text-right">最終平均分</th>
+                  <th className="px-3.5 py-2.5 text-right">評審均分</th>
+                  <th className="px-3.5 py-2.5 text-right">行政加分</th>
+                  <th className="px-3.5 py-2.5 text-right">超時扣分</th>
+                  <th className="px-3.5 py-2.5 text-right">最終總分</th>
                   <th className="px-3.5 py-2.5">獲得獎項</th>
                 </tr>
               </thead>
@@ -482,6 +516,38 @@ export function MonitoringAndSettlePanel({
                             ? `已去極值（最低 ${row.dropped_low} / 最高 ${row.dropped_high}）`
                             : `未去極值（有效評審 N=${row.judge_count} ≤ 2）`}
                         </div>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-3 text-right font-mono text-slate-200">
+                      {row.judges_average !== null
+                        ? Number(row.judges_average).toFixed(2)
+                        : "—"}
+                    </td>
+                    <td className="px-3.5 py-3 text-right font-mono">
+                      {Number(row.admin_bonus_total ?? 0) !== 0 ? (
+                        <div>
+                          <span className="text-emerald-300 font-semibold">
+                            {Number(row.admin_bonus_total) >= 0
+                              ? `+${Number(row.admin_bonus_total)}`
+                              : Number(row.admin_bonus_total)}
+                          </span>
+                          {row.admin_bonus_detail && (
+                            <div className="text-[10px] text-slate-400">
+                              {row.admin_bonus_detail}
+                            </div>
+                          )}
+                        </div>
+                      ) : (
+                        <span className="text-slate-600">—</span>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-3 text-right font-mono">
+                      {Number(row.overtime_penalty ?? 0) > 0 ? (
+                        <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold">
+                          -{Number(row.overtime_penalty)}
+                        </span>
+                      ) : (
+                        <span className="text-slate-600">—</span>
                       )}
                     </td>
                     <td className="px-3.5 py-3 text-right font-mono font-bold text-base text-emerald-300">

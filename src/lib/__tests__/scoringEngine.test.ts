@@ -397,6 +397,10 @@ describe("settleGroup — ranking, ties, special awards & Google Sheets output",
         participantName: "王小明 / 3年2班",
         performanceItem: "自彈自唱《晴天》",
         judgesBreakdown: "Judge-01: 90.2, Judge-02: 85.0, Judge-03: 94.5",
+        judgesAverage: 90.2,
+        adminBonusTotal: 0,
+        adminBonusDetail: "",
+        overtimePenalty: 0,
         finalAverage: 90.2,
         rank: "冠軍",
         awards: ["冠軍", "最具創意獎"],
@@ -406,6 +410,10 @@ describe("settleGroup — ranking, ties, special awards & Google Sheets output",
         participantName: "缺席者 / 3年9班",
         performanceItem: "未登場",
         judgesBreakdown: "",
+        judgesAverage: null,
+        adminBonusTotal: 0,
+        adminBonusDetail: "",
+        overtimePenalty: 0,
         finalAverage: null,
         rank: "未評分",
         awards: [],
@@ -437,5 +445,109 @@ describe("settleGroup — ranking, ties, special awards & Google Sheets output",
         ],
       })
     ).toThrow(/Duplicate submission/i);
+  });
+
+  it("applies admin bonuses, 5-point overtime penalty, and both combined without affecting single-item awards", () => {
+    const result = settleGroup({
+      groupName: "決賽組",
+      criteria: DEFAULT_CRITERIA,
+      specialAwards: [{ awardName: "最具創意獎", criterionName: "創意" }],
+      participants: [
+        {
+          // 評審均分 90.0，但超時扣 5 分 -> 最終 85.0；單項創意 96 仍是全場最高
+          participantId: "P01",
+          participantName: "甲組",
+          performanceItem: "節目一",
+          submissions: [
+            { judgeId: "J1", scores: [{ name: "技巧", score: 87 }, { name: "創意", score: 96 }, { name: "台風", score: 88 }] }, // 90.0
+            { judgeId: "J2", scores: [{ name: "技巧", score: 87 }, { name: "創意", score: 96 }, { name: "台風", score: 88 }] }, // 90.0
+            { judgeId: "J3", scores: [{ name: "技巧", score: 87 }, { name: "創意", score: 96 }, { name: "台風", score: 88 }] }, // 90.0
+          ],
+          isOvertime: true,
+        },
+        {
+          // 評審均分 86.0，行政加分 (+3 +2 = +5) -> 最終 91.0（冠軍）
+          participantId: "P02",
+          participantName: "乙組",
+          performanceItem: "節目二",
+          submissions: [
+            uniformScores("J1", 84),
+            uniformScores("J2", 86),
+            uniformScores("J3", 88),
+          ],
+          adminBonuses: [
+            { id: "b1", name: "班級參與度", points: 3 },
+            { id: "b2", name: "環保加分", points: 2 },
+          ],
+        },
+        {
+          // 評審均分 88.0，同時觸發行政加分 (+3) 與超時扣分 (-5) -> 最終 86.0（亞軍）
+          participantId: "P03",
+          participantName: "丙組",
+          performanceItem: "節目三",
+          submissions: [
+            uniformScores("J1", 85),
+            uniformScores("J2", 88),
+            uniformScores("J3", 91),
+          ],
+          adminBonuses: [{ id: "b3", name: "班級參與度", points: 3 }],
+          isOvertime: true,
+        },
+      ],
+    });
+
+    expect(
+      result.participants.map((p) => ({
+        id: p.participantId,
+        judgesAverage: p.judgesAverage,
+        adminBonusTotal: p.adminBonusTotal,
+        adminBonusDetail: p.adminBonusDetail,
+        overtimePenalty: p.overtimePenalty,
+        finalAverage: p.finalAverage,
+        rank: p.rank,
+        awards: p.awards,
+      }))
+    ).toEqual([
+      {
+        id: "P02",
+        judgesAverage: 86,
+        adminBonusTotal: 5,
+        adminBonusDetail: "班級參與度+3, 環保加分+2",
+        overtimePenalty: 0,
+        finalAverage: 91,
+        rank: "冠軍",
+        awards: ["冠軍"],
+      },
+      {
+        id: "P03",
+        judgesAverage: 88,
+        adminBonusTotal: 3,
+        adminBonusDetail: "班級參與度+3",
+        overtimePenalty: 5,
+        finalAverage: 86,
+        rank: "亞軍",
+        awards: ["亞軍"],
+      },
+      {
+        id: "P01",
+        judgesAverage: 90,
+        adminBonusTotal: 0,
+        adminBonusDetail: "",
+        overtimePenalty: 5,
+        finalAverage: 85,
+        rank: "季軍",
+        awards: ["季軍", "最具創意獎"],
+      },
+    ]);
+
+    expect(result.googleSheetsResults[1]).toMatchObject({
+      participantId: "P03",
+      judgesAverage: 88,
+      adminBonusTotal: 3,
+      adminBonusDetail: "班級參與度+3",
+      overtimePenalty: -5,
+      finalAverage: 86,
+      rank: "亞軍",
+    });
   });
 });

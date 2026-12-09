@@ -2,7 +2,11 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AlertCircle, FolderOpen, Plus } from "lucide-react";
-import type { CompetitionGroupRow, SettlementResultRow } from "@/types/database";
+import type {
+  AdminBonusItem,
+  CompetitionGroupRow,
+  SettlementResultRow,
+} from "@/types/database";
 import type { CriterionConfig } from "@/lib/scoringEngine";
 import {
   addSpecialAward,
@@ -20,6 +24,8 @@ import {
   simulateDemoJudgeSubmission,
   subscribeToGroupRealtime,
   updateGroupStatus,
+  updateParticipantBonuses,
+  updateParticipantOvertime,
   type AdminSession,
   type CsvParticipantInput,
   type GroupBundle,
@@ -30,6 +36,7 @@ import { GroupSwitcherBar } from "./GroupSwitcherBar";
 import { CsvImportModal } from "./CsvImportModal";
 import { CriteriaConfigPanel } from "./CriteriaConfigPanel";
 import { JudgeDispatchPanel } from "./JudgeDispatchPanel";
+import { ParticipantBonusPanel } from "./ParticipantBonusPanel";
 import { MonitoringAndSettlePanel } from "./MonitoringAndSettlePanel";
 
 export function AdminDashboard() {
@@ -197,6 +204,24 @@ export function AdminDashboard() {
     await loadBundle(session, selectedGroupId);
   };
 
+  const handleUpdateParticipantBonuses = async (
+    participantId: string,
+    bonuses: AdminBonusItem[]
+  ) => {
+    if (!session || !selectedGroupId) return;
+    await updateParticipantBonuses(session, selectedGroupId, participantId, bonuses);
+    await loadBundle(session, selectedGroupId);
+  };
+
+  const handleToggleParticipantOvertime = async (
+    participantId: string,
+    isOvertime: boolean
+  ) => {
+    if (!session || !selectedGroupId) return;
+    await updateParticipantOvertime(session, selectedGroupId, participantId, isOvertime);
+    await loadBundle(session, selectedGroupId);
+  };
+
   if (!hydrated) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center text-sm">
@@ -278,6 +303,13 @@ export function AdminDashboard() {
                 onDispatchJudges={handleDispatchJudges}
               />
             </div>
+
+            <ParticipantBonusPanel
+              groupStatus={bundle.group.status}
+              participants={bundle.participants}
+              onUpdateBonuses={handleUpdateParticipantBonuses}
+              onToggleOvertime={handleToggleParticipantOvertime}
+            />
 
             <MonitoringAndSettlePanel
               mode={session.mode}

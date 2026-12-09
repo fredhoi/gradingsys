@@ -1,4 +1,5 @@
 import type {
+  AdminBonusItem,
   CompetitionGroupRow,
   GroupCriterionRow,
   GroupJudgeRow,
@@ -163,6 +164,8 @@ function createInitialDemoStore(): DemoStoreState {
         name_or_class: "王小明 / 3年2班",
         performance_item: "自彈自唱《晴天》",
         display_order: 0,
+        admin_bonuses: [],
+        is_overtime: false,
         created_at: now,
       },
       {
@@ -172,6 +175,8 @@ function createInitialDemoStore(): DemoStoreState {
         name_or_class: "李美華 / 2年5班",
         performance_item: "流行獨唱《小幸運》",
         display_order: 1,
+        admin_bonuses: [],
+        is_overtime: false,
         created_at: now,
       },
       {
@@ -181,6 +186,8 @@ function createInitialDemoStore(): DemoStoreState {
         name_or_class: "張大偉 / 1年1班",
         performance_item: "民謠吉他《稻香》",
         display_order: 2,
+        admin_bonuses: [],
+        is_overtime: false,
         created_at: now,
       },
     ],
@@ -239,7 +246,20 @@ function readDemoStore(): DemoStoreState {
       window.localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(initial));
       return initial;
     }
-    return JSON.parse(raw) as DemoStoreState;
+    const parsed = JSON.parse(raw) as DemoStoreState;
+    parsed.participants = (parsed.participants ?? []).map((p) => ({
+      ...p,
+      admin_bonuses: Array.isArray(p.admin_bonuses) ? p.admin_bonuses : [],
+      is_overtime: Boolean(p.is_overtime),
+    }));
+    parsed.settlementResults = (parsed.settlementResults ?? []).map((sr) => ({
+      ...sr,
+      judges_average: sr.judges_average ?? sr.final_average ?? null,
+      admin_bonus_total: Number(sr.admin_bonus_total ?? 0),
+      admin_bonus_detail: sr.admin_bonus_detail ?? "",
+      overtime_penalty: Number(sr.overtime_penalty ?? 0),
+    }));
+    return parsed;
   } catch {
     return createInitialDemoStore();
   }
@@ -401,6 +421,11 @@ export async function fetchGroupBundle(
         .sort((a, b) => a.sort_order - b.sort_order),
       participants: store.participants
         .filter((p) => p.group_id === groupId)
+        .map((p) => ({
+          ...p,
+          admin_bonuses: Array.isArray(p.admin_bonuses) ? p.admin_bonuses : [],
+          is_overtime: Boolean(p.is_overtime),
+        }))
         .sort((a, b) => a.display_order - b.display_order),
       judges: store.judges
         .filter((j) => j.group_id === groupId)
@@ -409,6 +434,13 @@ export async function fetchGroupBundle(
       scoreItems: store.scoreItems.filter((si) => si.group_id === groupId),
       settlementResults: store.settlementResults
         .filter((sr) => sr.group_id === groupId)
+        .map((sr) => ({
+          ...sr,
+          judges_average: sr.judges_average ?? sr.final_average ?? null,
+          admin_bonus_total: Number(sr.admin_bonus_total ?? 0),
+          admin_bonus_detail: sr.admin_bonus_detail ?? "",
+          overtime_penalty: Number(sr.overtime_penalty ?? 0),
+        }))
         .sort((a, b) => (a.rank_number ?? 9999) - (b.rank_number ?? 9999)),
     };
   }
@@ -466,11 +498,21 @@ export async function fetchGroupBundle(
     group: groups[0],
     criteria,
     specialAwards,
-    participants,
+    participants: participants.map((p) => ({
+      ...p,
+      admin_bonuses: Array.isArray(p.admin_bonuses) ? p.admin_bonuses : [],
+      is_overtime: Boolean(p.is_overtime),
+    })),
     judges,
     submissions,
     scoreItems,
-    settlementResults,
+    settlementResults: settlementResults.map((sr) => ({
+      ...sr,
+      judges_average: sr.judges_average ?? sr.final_average ?? null,
+      admin_bonus_total: Number(sr.admin_bonus_total ?? 0),
+      admin_bonus_detail: sr.admin_bonus_detail ?? "",
+      overtime_penalty: Number(sr.overtime_penalty ?? 0),
+    })),
   };
 }
 
@@ -515,6 +557,8 @@ export async function createGroupFromCsv(
       name_or_class: p.name_or_class.trim() || "-",
       performance_item: p.performance_item.trim() || "-",
       display_order: idx,
+      admin_bonuses: [],
+      is_overtime: false,
       created_at: now,
     }));
 
@@ -899,6 +943,88 @@ export async function persistSettlementResults(
   return inserted;
 }
 
+export async function updateParticipantBonuses(
+  session: AdminSession,
+  groupId: string,
+  participantId: string,
+  adminBonuses: AdminBonusItem[]
+): Promise<ParticipantRow> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到比賽組別。");
+    if (group.status === "settled") {
+      throw new Error("已結算組別不可修改行政加分。");
+    }
+    const participant = store.participants.find(
+      (p) => p.id === participantId && p.group_id === groupId
+    );
+    if (!participant) throw new Error("找不到指定的參賽隊伍。");
+    participant.admin_bonuses = adminBonuses;
+    writeDemoStore(store);
+    return { ...participant };
+  }
+
+  const updated = await supabaseRest<ParticipantRow[]>(
+    session,
+    `participants?id=eq.${encodeURIComponent(participantId)}&group_id=eq.${encodeURIComponent(groupId)}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ admin_bonuses: adminBonuses }),
+    }
+  );
+  if (!updated[0]) {
+    throw new Error("更新行政加分失敗。");
+  }
+  return {
+    ...updated[0],
+    admin_bonuses: Array.isArray(updated[0].admin_bonuses) ? updated[0].admin_bonuses : [],
+    is_overtime: Boolean(updated[0].is_overtime),
+  };
+}
+
+export async function updateParticipantOvertime(
+  session: AdminSession,
+  groupId: string,
+  participantId: string,
+  isOvertime: boolean
+): Promise<ParticipantRow> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到比賽組別。");
+    if (group.status === "settled") {
+      throw new Error("已結算組別不可修改超時懲罰。");
+    }
+    const participant = store.participants.find(
+      (p) => p.id === participantId && p.group_id === groupId
+    );
+    if (!participant) throw new Error("找不到指定的參賽隊伍。");
+    participant.is_overtime = isOvertime;
+    writeDemoStore(store);
+    return { ...participant };
+  }
+
+  const updated = await supabaseRest<ParticipantRow[]>(
+    session,
+    `participants?id=eq.${encodeURIComponent(participantId)}&group_id=eq.${encodeURIComponent(groupId)}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ is_overtime: isOvertime }),
+    }
+  );
+  if (!updated[0]) {
+    throw new Error("更新超時懲罰失敗。");
+  }
+  return {
+    ...updated[0],
+    admin_bonuses: Array.isArray(updated[0].admin_bonuses) ? updated[0].admin_bonuses : [],
+    is_overtime: Boolean(updated[0].is_overtime),
+  };
+}
+
 /**
  * 僅供本機 Demo 模式測試即時矩陣與結算流程使用
  */
@@ -1098,6 +1224,7 @@ export function subscribeToGroupRealtime(
     onStatusChange("connected");
     sendJoin("score_submissions", `group_id=eq.${groupId}`);
     sendJoin("group_judges", `group_id=eq.${groupId}`);
+    sendJoin("participants", `group_id=eq.${groupId}`);
     sendJoin("competition_groups", `id=eq.${groupId}`);
     sendJoin("settlement_results", `group_id=eq.${groupId}`);
 

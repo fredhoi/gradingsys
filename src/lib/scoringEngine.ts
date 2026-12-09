@@ -29,11 +29,19 @@ export interface JudgeSubmissionInput {
   scores: CriterionScoreInput[];
 }
 
+export interface AdminBonusInput {
+  id?: string;
+  name: string;
+  points: number;
+}
+
 export interface ParticipantScoringInput {
   participantId: string;
   participantName: string;
   performanceItem: string;
   submissions: JudgeSubmissionInput[];
+  adminBonuses?: AdminBonusInput[];
+  isOvertime?: boolean;
 }
 
 export interface SettleGroupInput {
@@ -69,6 +77,10 @@ export interface ParticipantSettlementResult {
   isTrimmed: boolean;
   droppedLow: number | null;
   droppedHigh: number | null;
+  judgesAverage: number | null;
+  adminBonusTotal: number;
+  adminBonusDetail: string;
+  overtimePenalty: number;
   finalAverage: number | null;
   rankNumber: number | null;
   rank: string;
@@ -86,6 +98,10 @@ export interface GoogleSheetsSettlementRow {
   participantName: string;
   performanceItem: string;
   judgesBreakdown: string;
+  judgesAverage: number | null;
+  adminBonusTotal: number;
+  adminBonusDetail: string;
+  overtimePenalty: number;
   finalAverage: number | null;
   rank: string;
   awards: string[];
@@ -100,6 +116,7 @@ export interface GroupSettlementResult {
 const MIN_SCORE = 1;
 const MAX_SCORE = 100;
 const WEIGHT_SUM_TOLERANCE = 1e-9;
+export const OVERTIME_PENALTY_POINTS = 5;
 
 /**
  * 將數值四捨五入至小數點後 2 位，並修正 IEEE 754 二進位浮點誤差。
@@ -343,6 +360,10 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
     isTrimmed: boolean;
     droppedLow: number | null;
     droppedHigh: number | null;
+    judgesAverage: number | null;
+    adminBonusTotal: number;
+    adminBonusDetail: string;
+    overtimePenalty: number;
     finalAverage: number | null;
     criterionAverages: Record<string, number>;
     judgesBreakdown: string;
@@ -406,6 +427,34 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
       .map((jt) => `${jt.judgeId}: ${formatScoreForBreakdown(jt.weightedTotal)}`)
       .join(", ");
 
+    const rawBonuses = Array.isArray(p.adminBonuses) ? p.adminBonuses : [];
+    let adminBonusSum = 0;
+    const bonusLabels: string[] = [];
+
+    for (const bonus of rawBonuses) {
+      const bonusName = bonus.name?.trim();
+      if (!bonusName) {
+        throw new Error(`Admin bonus name must be non-empty for participant "${p.participantId}".`);
+      }
+      if (!Number.isFinite(bonus.points)) {
+        throw new Error(
+          `Admin bonus "${bonusName}" points must be a finite number for participant "${p.participantId}".`
+        );
+      }
+      adminBonusSum += bonus.points;
+      const sign = bonus.points >= 0 ? "+" : "";
+      bonusLabels.push(`${bonusName}${sign}${bonus.points}`);
+    }
+
+    const adminBonusTotal = roundToTwoDecimals(adminBonusSum);
+    const adminBonusDetail = bonusLabels.join(", ");
+    const overtimePenalty = p.isOvertime ? OVERTIME_PENALTY_POINTS : 0;
+    const judgesAverage = avgResult.finalAverage;
+    const finalAverage =
+      judgesAverage !== null
+        ? roundToTwoDecimals(judgesAverage + adminBonusTotal - overtimePenalty)
+        : null;
+
     return {
       participantId: p.participantId,
       participantName: p.participantName,
@@ -414,7 +463,11 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
       isTrimmed: avgResult.isTrimmed,
       droppedLow: avgResult.droppedLow,
       droppedHigh: avgResult.droppedHigh,
-      finalAverage: avgResult.finalAverage,
+      judgesAverage,
+      adminBonusTotal,
+      adminBonusDetail,
+      overtimePenalty,
+      finalAverage,
       criterionAverages,
       judgesBreakdown,
       judgeTotals,
@@ -489,6 +542,10 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
     participantName: p.participantName,
     performanceItem: p.performanceItem,
     judgesBreakdown: p.judgesBreakdown,
+    judgesAverage: p.judgesAverage,
+    adminBonusTotal: p.adminBonusTotal,
+    adminBonusDetail: p.adminBonusDetail,
+    overtimePenalty: p.overtimePenalty > 0 ? -p.overtimePenalty : 0,
     finalAverage: p.finalAverage,
     rank: p.rank,
     awards: p.awards,

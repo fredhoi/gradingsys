@@ -99,10 +99,17 @@ CREATE TABLE IF NOT EXISTS public.participants (
   name_or_class text NOT NULL CHECK (char_length(btrim(name_or_class)) > 0),
   performance_item text NOT NULL CHECK (char_length(btrim(performance_item)) > 0),
   display_order integer NOT NULL DEFAULT 0,
+  admin_bonuses jsonb NOT NULL DEFAULT '[]'::jsonb,
+  is_overtime boolean NOT NULL DEFAULT false,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (group_id, id),
   UNIQUE (group_id, participant_code)
 );
+
+ALTER TABLE public.participants
+  ADD COLUMN IF NOT EXISTS admin_bonuses jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.participants
+  ADD COLUMN IF NOT EXISTS is_overtime boolean NOT NULL DEFAULT false;
 
 CREATE INDEX IF NOT EXISTS idx_participants_group_order
   ON public.participants (group_id, display_order, participant_code);
@@ -202,6 +209,10 @@ CREATE TABLE IF NOT EXISTS public.settlement_results (
   is_trimmed boolean NOT NULL,
   dropped_low numeric(6,2),
   dropped_high numeric(6,2),
+  judges_average numeric(6,2),
+  admin_bonus_total numeric(6,2) NOT NULL DEFAULT 0,
+  admin_bonus_detail text NOT NULL DEFAULT '',
+  overtime_penalty numeric(6,2) NOT NULL DEFAULT 0,
   final_average numeric(6,2),
   rank_number integer,
   rank_label text NOT NULL,
@@ -215,6 +226,15 @@ CREATE TABLE IF NOT EXISTS public.settlement_results (
     REFERENCES public.participants(group_id, id)
     ON DELETE RESTRICT
 );
+
+ALTER TABLE public.settlement_results
+  ADD COLUMN IF NOT EXISTS judges_average numeric(6,2);
+ALTER TABLE public.settlement_results
+  ADD COLUMN IF NOT EXISTS admin_bonus_total numeric(6,2) NOT NULL DEFAULT 0;
+ALTER TABLE public.settlement_results
+  ADD COLUMN IF NOT EXISTS admin_bonus_detail text NOT NULL DEFAULT '';
+ALTER TABLE public.settlement_results
+  ADD COLUMN IF NOT EXISTS overtime_penalty numeric(6,2) NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_settlement_results_group_rank
   ON public.settlement_results (group_id, rank_number NULLS LAST, participant_code);

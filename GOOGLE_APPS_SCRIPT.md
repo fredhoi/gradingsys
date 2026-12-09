@@ -62,6 +62,10 @@ await fetch(webhookUrl, {
       "participantName": "王小明 / 3年2班",
       "performanceItem": "自彈自唱《晴天》",
       "judgesBreakdown": "Judge-01: 90.2, Judge-02: 85.0, Judge-03: 94.5",
+      "judgesAverage": 90.2,
+      "adminBonusTotal": 5,
+      "adminBonusDetail": "班級參與度+3, 環保加分+2",
+      "overtimePenalty": -5,
       "finalAverage": 90.2,
       "rank": "冠軍",
       "awards": ["冠軍", "最具創意獎"]
@@ -115,12 +119,23 @@ function doPost(e) {
     if (payload.action === "settle_group") {
       var settleSheetName = payload.groupName + "_結算總表";
       var settleSheet = getOrCreateSheet(ss, settleSheetName, [
-        "結算時間", "參賽編號", "姓名/班級", "表演項目", "各評審加權明細", "去極值最終平均", "名次", "獲獎紀錄"
+        "結算時間",
+        "參賽編號",
+        "姓名/班級",
+        "表演項目",
+        "各評審加權明細",
+        "評審去極值均分",
+        "行政加分合計",
+        "行政加分明細",
+        "超時扣分",
+        "最終總分",
+        "名次",
+        "獲獎紀錄"
       ]);
 
       // 僅更新該組結算總表，不影響其他組別分頁
       if (settleSheet.getLastRow() > 1) {
-        settleSheet.getRange(2, 1, settleSheet.getLastRow() - 1, 8).clearContent();
+        settleSheet.getRange(2, 1, settleSheet.getLastRow() - 1, 12).clearContent();
       }
 
       var now = new Date();
@@ -131,7 +146,11 @@ function doPost(e) {
           r.participantName,
           r.performanceItem,
           r.judgesBreakdown,
-          r.finalAverage !== null ? r.finalAverage : "未評分",
+          r.judgesAverage !== null && r.judgesAverage !== undefined ? r.judgesAverage : "未評分",
+          r.adminBonusTotal || 0,
+          r.adminBonusDetail || "",
+          r.overtimePenalty || 0,
+          r.finalAverage !== null && r.finalAverage !== undefined ? r.finalAverage : "未評分",
           r.rank,
           (r.awards || []).join("、")
         ]);
