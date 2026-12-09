@@ -29,6 +29,7 @@ export interface GroupCriterionRow {
   group_id: string;
   name: string;
   weight: number;
+  description?: string | null;
   sort_order: number;
   created_at: string;
 }

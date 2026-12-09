@@ -197,9 +197,9 @@ function createInitialDemoStore(): DemoStoreState {
       },
     ],
     criteria: [
-      { id: c1Id, group_id: groupId, name: "技巧", weight: 40, sort_order: 0, created_at: now },
-      { id: c2Id, group_id: groupId, name: "創意", weight: 30, sort_order: 1, created_at: now },
-      { id: c3Id, group_id: groupId, name: "台風", weight: 30, sort_order: 2, created_at: now },
+      { id: c1Id, group_id: groupId, name: "技巧", weight: 40, description: "", sort_order: 0, created_at: now },
+      { id: c2Id, group_id: groupId, name: "創意", weight: 30, description: "", sort_order: 1, created_at: now },
+      { id: c3Id, group_id: groupId, name: "台風", weight: 30, description: "", sort_order: 2, created_at: now },
     ],
     specialAwards: [
       {
@@ -484,6 +484,7 @@ export async function fetchGroupBundle(
       },
       criteria: store.criteria
         .filter((c) => c.group_id === groupId)
+        .map((c) => ({ ...c, description: c.description ?? "" }))
         .sort((a, b) => a.sort_order - b.sort_order),
       specialAwards: store.specialAwards
         .filter((a) => a.group_id === groupId)
@@ -581,7 +582,7 @@ export async function fetchGroupBundle(
       judge_count: Number(rawGroup.judge_count ?? judges.length),
       bonus_presets: resolvedPresets,
     },
-    criteria,
+    criteria: criteria.map((c) => ({ ...c, description: c.description ?? "" })),
     specialAwards,
     participants: participants.map((p) => ({
       ...p,
@@ -651,9 +652,9 @@ export async function createGroupFromCsv(
 
     // 預設附帶 3 項合計 100% 的評分標準方便管理員微調
     const defaultCriteria: GroupCriterionRow[] = [
-      { id: createUuid(), group_id: newGroup.id, name: "技巧", weight: 40, sort_order: 0, created_at: now },
-      { id: createUuid(), group_id: newGroup.id, name: "創意", weight: 30, sort_order: 1, created_at: now },
-      { id: createUuid(), group_id: newGroup.id, name: "台風", weight: 30, sort_order: 2, created_at: now },
+      { id: createUuid(), group_id: newGroup.id, name: "技巧", weight: 40, description: "", sort_order: 0, created_at: now },
+      { id: createUuid(), group_id: newGroup.id, name: "創意", weight: 30, description: "", sort_order: 1, created_at: now },
+      { id: createUuid(), group_id: newGroup.id, name: "台風", weight: 30, description: "", sort_order: 2, created_at: now },
     ];
 
     store.groups.push(newGroup);
@@ -702,9 +703,9 @@ export async function createGroupFromCsv(
       body: JSON.stringify({
         p_group_id: newGroup.id,
         p_criteria: [
-          { name: "技巧", weight: 40, sort_order: 0 },
-          { name: "創意", weight: 30, sort_order: 1 },
-          { name: "台風", weight: 30, sort_order: 2 },
+          { name: "技巧", weight: 40, description: "", sort_order: 0 },
+          { name: "創意", weight: 30, description: "", sort_order: 1 },
+          { name: "台風", weight: 30, description: "", sort_order: 2 },
         ],
       }),
     }
@@ -741,6 +742,7 @@ export async function saveGroupCriteria(
         group_id: groupId,
         name: c.name.trim(),
         weight: c.weight,
+        description: (c.description ?? "").trim(),
         sort_order: idx,
         created_at: prev?.created_at ?? now,
       };
@@ -763,6 +765,7 @@ export async function saveGroupCriteria(
       p_criteria: criteria.map((c, idx) => ({
         name: c.name.trim(),
         weight: c.weight,
+        description: (c.description ?? "").trim(),
         sort_order: idx,
       })),
     }),

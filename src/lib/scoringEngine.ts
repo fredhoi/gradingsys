@@ -12,6 +12,7 @@
 export interface CriterionConfig {
   name: string;
   weight: number;
+  description?: string | null;
 }
 
 export interface CriterionScoreInput {

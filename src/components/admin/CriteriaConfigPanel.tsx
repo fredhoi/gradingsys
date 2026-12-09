@@ -36,6 +36,7 @@ interface EditableCriterion {
   localId: string;
   name: string;
   weight: string;
+  description: string;
 }
 
 export function CriteriaConfigPanel({
@@ -68,6 +69,7 @@ export function CriteriaConfigPanel({
         localId: c.id || `crit-${i}`,
         name: c.name,
         weight: String(c.weight),
+        description: c.description ?? "",
       }))
     );
     setCriteriaMsg(null);
@@ -94,14 +96,20 @@ export function CriteriaConfigPanel({
     return rows.some(
       (r, idx) =>
         r.name.trim() !== criteria[idx].name ||
-        Number(r.weight) !== criteria[idx].weight
+        Number(r.weight) !== criteria[idx].weight ||
+        r.description.trim() !== (criteria[idx].description ?? "").trim()
     );
   }, [rows, criteria]);
 
   const handleAddRow = () => {
     setRows((prev) => [
       ...prev,
-      { localId: `new-${Date.now()}-${prev.length}`, name: "", weight: "0" },
+      {
+        localId: `new-${Date.now()}-${prev.length}`,
+        name: "",
+        weight: "0",
+        description: "",
+      },
     ]);
     setCriteriaMsg(null);
   };
@@ -116,6 +124,7 @@ export function CriteriaConfigPanel({
     const parsed: CriterionConfig[] = rows.map((r) => ({
       name: r.name.trim(),
       weight: Number(r.weight),
+      description: r.description.trim(),
     }));
 
     try {
@@ -210,62 +219,94 @@ export function CriteriaConfigPanel({
           </div>
         )}
 
-        <div className="space-y-2.5">
+        <div className="space-y-3">
           {rows.map((row, idx) => (
             <div
               key={row.localId}
-              className="grid grid-cols-12 gap-2.5 items-center"
+              className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2"
             >
-              <div className="col-span-7 sm:col-span-8">
-                <input
-                  type="text"
-                  disabled={isCriteriaLocked}
-                  value={row.name}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setRows((prev) =>
-                      prev.map((r) =>
-                        r.localId === row.localId ? { ...r, name: val } : r
-                      )
-                    );
-                  }}
-                  placeholder={`評分項目 ${idx + 1}（如：技巧、創意、台風）`}
-                  className="w-full px-3 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
+              <div className="grid grid-cols-12 gap-2.5 items-center">
+                <div className="col-span-7 sm:col-span-8">
+                  <input
+                    type="text"
+                    disabled={isCriteriaLocked}
+                    value={row.name}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.localId === row.localId ? { ...r, name: val } : r
+                        )
+                      );
+                    }}
+                    placeholder={`評分項目 ${idx + 1}（如：技巧、創意、台風）`}
+                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                </div>
+                <div className="col-span-3 sm:col-span-3 relative">
+                  <input
+                    type="number"
+                    step="0.01"
+                    min="0.01"
+                    max="100"
+                    disabled={isCriteriaLocked}
+                    value={row.weight}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.localId === row.localId ? { ...r, weight: val } : r
+                        )
+                      );
+                    }}
+                    className="w-full pl-3 pr-7 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-white font-mono text-right focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                    %
+                  </span>
+                </div>
+                <div className="col-span-2 sm:col-span-1 flex justify-end">
+                  <button
+                    type="button"
+                    disabled={isCriteriaLocked || rows.length <= 1}
+                    onClick={() => handleRemoveRow(row.localId)}
+                    className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 disabled:opacity-30 transition"
+                    title="移除項目"
+                  >
+                    <Trash2 className="w-4 h-4" />
+                  </button>
+                </div>
               </div>
-              <div className="col-span-3 sm:col-span-3 relative">
-                <input
-                  type="number"
-                  step="0.01"
-                  min="0.01"
-                  max="100"
-                  disabled={isCriteriaLocked}
-                  value={row.weight}
-                  onChange={(e) => {
-                    const val = e.target.value;
-                    setRows((prev) =>
-                      prev.map((r) =>
-                        r.localId === row.localId ? { ...r, weight: val } : r
-                      )
-                    );
-                  }}
-                  className="w-full pl-3 pr-7 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-white font-mono text-right focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-                <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
-                  %
-                </span>
-              </div>
-              <div className="col-span-2 sm:col-span-1 flex justify-end">
-                <button
-                  type="button"
-                  disabled={isCriteriaLocked || rows.length <= 1}
-                  onClick={() => handleRemoveRow(row.localId)}
-                  className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 disabled:opacity-30 transition"
-                  title="移除項目"
-                >
-                  <Trash2 className="w-4 h-4" />
-                </button>
-              </div>
+
+              {isCriteriaLocked ? (
+                row.description.trim() ? (
+                  <p className="px-1 text-xs text-slate-400 leading-relaxed whitespace-pre-line break-words">
+                    {row.description.trim()}
+                  </p>
+                ) : null
+              ) : (
+                <div className="space-y-1">
+                  <label className="block text-[11px] font-medium text-slate-400">
+                    評分說明 / 細則（選填）
+                  </label>
+                  <textarea
+                    rows={2}
+                    value={row.description}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setRows((prev) =>
+                        prev.map((r) =>
+                          r.localId === row.localId
+                            ? { ...r, description: val }
+                            : r
+                        )
+                      );
+                    }}
+                    placeholder="例如：音準穩定度、節奏感、情感表達（可留空）"
+                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
+                  />
+                </div>
+              )}
             </div>
           ))}
         </div>

@@ -398,6 +398,16 @@ export function ScoringForm({
                   </div>
                 </div>
 
+                {criterion.description?.trim() && (
+                  <div
+                    data-testid={`criterion-description-${criterion.id}`}
+                    className="mb-3.5 rounded-xl bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-line break-words"
+                  >
+                    <span className="font-bold text-slate-800 mr-1">評分細則：</span>
+                    {criterion.description.trim()}
+                  </div>
+                )}
+
                 {/* Numeric Input + Stepper */}
                 <div className="flex items-center gap-2.5 mb-3">
                   <button

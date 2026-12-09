@@ -406,8 +406,8 @@ export function JudgeWorkspace() {
 
           {/* Group Unified Criteria Preview */}
           {bundle && bundle.criteria.length > 0 && (
-            <div className="pt-2 border-t border-slate-100">
-              <div className="text-xs font-semibold text-slate-500 mb-1.5">
+            <div className="pt-2 border-t border-slate-100 space-y-2">
+              <div className="text-xs font-semibold text-slate-500">
                 本組統一評分標準（全組一致）：
               </div>
               <div className="flex flex-wrap gap-1.5">
@@ -420,6 +420,23 @@ export function JudgeWorkspace() {
                   </span>
                 ))}
               </div>
+              {bundle.criteria.some((c) => Boolean(c.description?.trim())) && (
+                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-1.5">
+                  {bundle.criteria
+                    .filter((c) => Boolean(c.description?.trim()))
+                    .map((c) => (
+                      <div
+                        key={`desc-${c.id}`}
+                        className="text-xs text-slate-700 leading-relaxed whitespace-pre-line break-words"
+                      >
+                        <span className="font-bold text-slate-900">
+                          {c.name}（{Number(c.weight)}%）：
+                        </span>
+                        <span>{c.description?.trim()}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
             </div>
           )}
         </section>

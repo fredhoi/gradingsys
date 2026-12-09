@@ -67,11 +67,15 @@ CREATE TABLE IF NOT EXISTS public.group_criteria (
   group_id uuid NOT NULL REFERENCES public.competition_groups(id) ON DELETE RESTRICT,
   name text NOT NULL CHECK (char_length(btrim(name)) > 0),
   weight numeric(5,2) NOT NULL CHECK (weight > 0 AND weight <= 100),
+  description text NOT NULL DEFAULT '',
   sort_order integer NOT NULL DEFAULT 0,
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (group_id, id),
   UNIQUE (group_id, name)
 );
+
+ALTER TABLE public.group_criteria
+  ADD COLUMN IF NOT EXISTS description text NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_group_criteria_group_id
   ON public.group_criteria (group_id, sort_order);
@@ -552,6 +556,7 @@ DECLARE
   v_idx integer := 0;
   v_name text;
   v_weight numeric(5,2);
+  v_description text;
   v_sort integer;
   v_keep_names text[] := ARRAY[]::text[];
   v_existing_id uuid;
@@ -597,6 +602,7 @@ BEGIN
   LOOP
     v_name := btrim(v_item ->> 'name');
     v_weight := (v_item ->> 'weight')::numeric(5,2);
+    v_description := btrim(coalesce(v_item ->> 'description', ''));
     v_sort := coalesce((v_item ->> 'sort_order')::integer, v_idx);
 
     SELECT gc.id INTO v_existing_id
@@ -605,11 +611,11 @@ BEGIN
 
     IF v_existing_id IS NOT NULL THEN
       UPDATE public.group_criteria gc
-      SET weight = v_weight, sort_order = v_sort
+      SET weight = v_weight, description = v_description, sort_order = v_sort
       WHERE gc.id = v_existing_id;
     ELSE
-      INSERT INTO public.group_criteria (group_id, name, weight, sort_order)
-      VALUES (p_group_id, v_name, v_weight, v_sort);
+      INSERT INTO public.group_criteria (group_id, name, weight, description, sort_order)
+      VALUES (p_group_id, v_name, v_weight, v_description, v_sort);
     END IF;
 
     v_idx := v_idx + 1;
