@@ -18,7 +18,7 @@ export interface CompetitionGroupRow {
   group_name: string;
   status: GroupStatus;
   judge_count?: number;
-  bonus_presets?: AdminBonusItem[];
+  bonus_presets?: string[];
   settled_at: string | null;
   created_at: string;
   updated_at: string;

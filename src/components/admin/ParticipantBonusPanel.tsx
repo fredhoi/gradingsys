@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Award, Plus, X, AlertTriangle, Clock, BookmarkPlus } from "lucide-react";
 import type {
   AdminBonusItem,
@@ -11,8 +11,8 @@ import type {
 interface ParticipantBonusPanelProps {
   groupStatus: GroupStatus;
   participants: ParticipantRow[];
-  bonusPresets: AdminBonusItem[];
-  onUpdateBonusPresets: (presets: AdminBonusItem[]) => Promise<void>;
+  bonusPresets: string[];
+  onUpdateBonusPresets: (presets: string[]) => Promise<void>;
   onUpdateBonuses: (
     participantId: string,
     bonuses: AdminBonusItem[]
@@ -41,7 +41,6 @@ export function ParticipantBonusPanel({
   const isSettled = groupStatus === "settled";
 
   const [presetName, setPresetName] = useState("");
-  const [presetPoints, setPresetPoints] = useState("2");
   const [savingPreset, setSavingPreset] = useState(false);
 
   const [draftInputs, setDraftInputs] = useState<
@@ -50,8 +49,10 @@ export function ParticipantBonusPanel({
   const [savingId, setSavingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
+  const pointsInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
   const getDraft = (participantId: string) =>
-    draftInputs[participantId] ?? { name: "", points: "2" };
+    draftInputs[participantId] ?? { name: "", points: "" };
 
   const setDraft = (
     participantId: string,
@@ -66,57 +67,67 @@ export function ParticipantBonusPanel({
   const handleSavePreset = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = presetName.trim();
-    const numPoints = Number(presetPoints);
     if (!trimmed) {
-      setErrorMsg("請輸入要保存的常用加分項目名稱。");
+      setErrorMsg("請輸入要保存的加分項目名稱。");
       return;
     }
-    if (!Number.isFinite(numPoints) || numPoints === 0) {
-      setErrorMsg("請輸入有效的非零加分分數。");
+    if (bonusPresets.includes(trimmed)) {
+      setErrorMsg(`「${trimmed}」已存在於已保存的項目名稱列表中。`);
       return;
     }
 
     setErrorMsg(null);
     setSavingPreset(true);
     try {
-      const nextPresets: AdminBonusItem[] = [
-        ...bonusPresets,
-        { id: createBonusId(), name: trimmed, points: numPoints },
-      ];
-      await onUpdateBonusPresets(nextPresets);
+      await onUpdateBonusPresets([...bonusPresets, trimmed]);
       setPresetName("");
-      setPresetPoints("2");
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "保存常用加分項失敗。");
+      setErrorMsg(err instanceof Error ? err.message : "保存加分項目名稱失敗。");
     } finally {
       setSavingPreset(false);
     }
   };
 
-  const handleDeletePreset = async (presetId: string) => {
+  const handleDeletePreset = async (targetName: string) => {
     setErrorMsg(null);
     setSavingPreset(true);
     try {
-      const nextPresets = bonusPresets.filter((item) => item.id !== presetId);
-      await onUpdateBonusPresets(nextPresets);
+      await onUpdateBonusPresets(
+        bonusPresets.filter((item) => item !== targetName)
+      );
     } catch (err) {
-      setErrorMsg(err instanceof Error ? err.message : "刪除常用加分項失敗。");
+      setErrorMsg(err instanceof Error ? err.message : "移除項目名稱失敗。");
     } finally {
       setSavingPreset(false);
     }
+  };
+
+  const handleSelectPresetForParticipant = (
+    participantId: string,
+    name: string
+  ) => {
+    setDraft(participantId, { name });
+    setTimeout(() => {
+      const input = pointsInputRefs.current[participantId];
+      if (input) {
+        input.focus();
+        input.select();
+      }
+    }, 0);
   };
 
   const handleAddBonus = async (
     participant: ParticipantRow,
     name: string,
-    points: number
+    rawPoints: string
   ) => {
     const trimmed = name.trim();
+    const points = Number(rawPoints);
     if (!trimmed) {
-      setErrorMsg("請輸入加分項目名稱。");
+      setErrorMsg("請先點選或輸入加分項目名稱。");
       return;
     }
-    if (!Number.isFinite(points) || points === 0) {
+    if (!rawPoints.trim() || !Number.isFinite(points) || points === 0) {
       setErrorMsg("請輸入有效的非零加分分數。");
       return;
     }
@@ -129,7 +140,7 @@ export function ParticipantBonusPanel({
         { id: createBonusId(), name: trimmed, points },
       ];
       await onUpdateBonuses(participant.id, nextBonuses);
-      setDraft(participant.id, { name: "", points: "2" });
+      setDraft(participant.id, { name: "", points: "" });
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : "新增行政加分失敗。");
     } finally {
@@ -191,11 +202,11 @@ export function ParticipantBonusPanel({
         )}
       </div>
 
-      {/* 自訂常用加分項管理列 */}
+      {/* 加分項目名稱模板管理區（僅保存名稱，不綁定固定分數） */}
       <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-amber-300">
           <BookmarkPlus className="w-4 h-4" />
-          <span>自訂常用加分項（保存後可一鍵套用至本組任何參賽隊伍）</span>
+          <span>加分項目名稱管理（僅保存名稱，套用至各隊伍時再彈性輸入分數）</span>
         </div>
 
         {!isSettled && (
@@ -205,17 +216,8 @@ export function ParticipantBonusPanel({
               value={presetName}
               disabled={savingPreset}
               onChange={(e) => setPresetName(e.target.value)}
-              placeholder="加分項目名稱（如：準時報到）"
-              className="flex-1 min-w-[180px] px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
-            />
-            <input
-              type="number"
-              step="0.5"
-              value={presetPoints}
-              disabled={savingPreset}
-              onChange={(e) => setPresetPoints(e.target.value)}
-              placeholder="分數"
-              className="w-24 px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-amber-500"
+              placeholder="加分項目名稱（如：舞台創意、準時報到）"
+              className="flex-1 min-w-[220px] px-3 py-1.5 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
             <button
               type="submit"
@@ -223,35 +225,30 @@ export function ParticipantBonusPanel({
               className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-semibold transition"
             >
               <BookmarkPlus className="w-3.5 h-3.5" />
-              {savingPreset ? "保存中..." : "保存此加分項"}
+              {savingPreset ? "保存中..." : "保存名稱"}
             </button>
           </form>
         )}
 
         {bonusPresets.length === 0 ? (
           <p className="text-[11px] text-slate-500">
-            尚未保存任何常用加分項，請於上方輸入名稱與分數並點擊「保存此加分項」。
+            尚未保存任何加分項目名稱，請於上方輸入名稱並點擊「保存名稱」。
           </p>
         ) : (
           <div className="flex flex-wrap gap-1.5">
-            {bonusPresets.map((preset) => (
+            {bonusPresets.map((name) => (
               <span
-                key={preset.id}
+                key={name}
                 className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs font-medium"
               >
-                <span>
-                  {preset.name}{" "}
-                  <strong className="font-mono">
-                    ({preset.points >= 0 ? `+${preset.points}` : preset.points})
-                  </strong>
-                </span>
+                <span>{name}</span>
                 {!isSettled && (
                   <button
                     type="button"
                     disabled={savingPreset}
-                    onClick={() => handleDeletePreset(preset.id)}
+                    onClick={() => handleDeletePreset(name)}
                     className="text-amber-300 hover:text-rose-300 transition"
-                    title="刪除此保存項目"
+                    title="刪除此名稱"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -373,37 +370,50 @@ export function ParticipantBonusPanel({
                   </label>
                 </div>
 
-                {/* 已保存常用加分項一鍵套用 + 單次手動輸入 */}
+                {/* 點選已保存名稱 + 彈性輸入分數區 */}
                 {!isSettled && (
-                  <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
-                    {bonusPresets.length > 0 ? (
-                      <>
-                        <span className="text-[11px] font-semibold text-slate-400">
-                          一鍵套用：
+                  <div className="mt-3 pt-3 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-2.5">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {bonusPresets.length > 0 ? (
+                        <>
+                          <span className="text-[11px] font-semibold text-slate-400">
+                            點選帶入項目：
+                          </span>
+                          {bonusPresets.map((name) => {
+                            const selected = draft.name === name;
+                            return (
+                              <button
+                                key={name}
+                                type="button"
+                                disabled={busy}
+                                onClick={() =>
+                                  handleSelectPresetForParticipant(p.id, name)
+                                }
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition disabled:opacity-50 ${
+                                  selected
+                                    ? "bg-amber-600/30 border-amber-400 text-amber-100"
+                                    : "bg-slate-800 hover:bg-amber-600/20 hover:border-amber-500/40 border-slate-700 text-slate-200"
+                                }`}
+                              >
+                                {name}
+                              </button>
+                            );
+                          })}
+                        </>
+                      ) : (
+                        <span className="text-[11px] text-slate-500">
+                          可於上方保存常用名稱，或直接手動輸入項目與分數：
                         </span>
-                        {bonusPresets.map((preset) => (
-                          <button
-                            key={preset.id}
-                            type="button"
-                            disabled={busy}
-                            onClick={() =>
-                              handleAddBonus(p, preset.name, preset.points)
-                            }
-                            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-emerald-600/30 hover:border-emerald-500/40 border border-slate-700 text-slate-200 text-[11px] font-medium transition disabled:opacity-50"
-                          >
-                            <Plus className="w-3 h-3 text-emerald-400" />
-                            {preset.name}{" "}
-                            {preset.points >= 0 ? `+${preset.points}` : preset.points}
-                          </button>
-                        ))}
-                      </>
-                    ) : (
-                      <span className="text-[11px] text-slate-500">
-                        可於上方保存常用加分項，或於右側單次手動加分：
-                      </span>
-                    )}
+                      )}
+                    </div>
 
-                    <div className="flex flex-wrap items-center gap-1.5 ml-auto">
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        void handleAddBonus(p, draft.name, draft.points);
+                      }}
+                      className="flex flex-wrap items-center gap-1.5 ml-auto"
+                    >
                       <input
                         type="text"
                         value={draft.name}
@@ -411,10 +421,13 @@ export function ParticipantBonusPanel({
                         onChange={(e) =>
                           setDraft(p.id, { name: e.target.value })
                         }
-                        placeholder="單次加分名稱"
-                        className="w-32 px-2.5 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        placeholder="項目名稱"
+                        className="w-36 px-2.5 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <input
+                        ref={(el) => {
+                          pointsInputRefs.current[p.id] = el;
+                        }}
                         type="number"
                         step="0.5"
                         value={draft.points}
@@ -422,25 +435,18 @@ export function ParticipantBonusPanel({
                         onChange={(e) =>
                           setDraft(p.id, { points: e.target.value })
                         }
-                        placeholder="+分數"
-                        className="w-20 px-2.5 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white font-mono focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        placeholder="加分分數"
+                        className="w-24 px-2.5 py-1 bg-slate-900 border border-slate-700 rounded-lg text-xs text-white font-mono placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <button
-                        type="button"
+                        type="submit"
                         disabled={busy}
-                        onClick={() =>
-                          handleAddBonus(
-                            p,
-                            draft.name,
-                            Number(draft.points)
-                          )
-                        }
                         className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition"
                       >
                         <Plus className="w-3.5 h-3.5" />
                         新增
                       </button>
-                    </div>
+                    </form>
                   </div>
                 )}
               </div>

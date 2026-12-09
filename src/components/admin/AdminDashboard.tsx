@@ -195,7 +195,7 @@ export function AdminDashboard() {
     await loadBundle(session, selectedGroupId);
   };
 
-  const handleUpdateBonusPresets = async (presets: AdminBonusItem[]) => {
+  const handleUpdateBonusPresets = async (presets: string[]) => {
     if (!session || !selectedGroupId) return;
     await updateGroupBonusPresets(session, selectedGroupId, presets);
     await loadBundle(session, selectedGroupId);

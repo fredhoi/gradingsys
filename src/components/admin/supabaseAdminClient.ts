@@ -50,24 +50,42 @@ const SESSION_STORAGE_KEY = "gradingsys_admin_session_v1";
 const DEMO_STORE_KEY = "gradingsys_demo_store_v1";
 const BONUS_PRESETS_CACHE_PREFIX = "gradingsys_bonus_presets_v1:";
 
-function readBonusPresetsCache(groupId: string): AdminBonusItem[] | null {
+function normalizeBonusPresets(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const result: string[] = [];
+  for (const item of raw) {
+    let name = "";
+    if (typeof item === "string") {
+      name = item.trim();
+    } else if (item && typeof item === "object" && "name" in item) {
+      name = String((item as { name?: unknown }).name ?? "").trim();
+    }
+    if (name && !seen.has(name)) {
+      seen.add(name);
+      result.push(name);
+    }
+  }
+  return result;
+}
+
+function readBonusPresetsCache(groupId: string): string[] | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(`${BONUS_PRESETS_CACHE_PREFIX}${groupId}`);
     if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as AdminBonusItem[]) : null;
+    return normalizeBonusPresets(JSON.parse(raw));
   } catch {
     return null;
   }
 }
 
-function writeBonusPresetsCache(groupId: string, presets: AdminBonusItem[]): void {
+function writeBonusPresetsCache(groupId: string, presets: string[]): void {
   if (typeof window === "undefined") return;
   try {
     window.localStorage.setItem(
       `${BONUS_PRESETS_CACHE_PREFIX}${groupId}`,
-      JSON.stringify(presets)
+      JSON.stringify(normalizeBonusPresets(presets))
     );
   } catch {
     // Ignore storage quota errors
@@ -277,7 +295,7 @@ function readDemoStore(): DemoStoreState {
     parsed.groups = (parsed.groups ?? []).map((g) => ({
       ...g,
       judge_count: Number(g.judge_count ?? 0),
-      bonus_presets: Array.isArray(g.bonus_presets) ? g.bonus_presets : [],
+      bonus_presets: normalizeBonusPresets(g.bonus_presets),
     }));
     parsed.participants = (parsed.participants ?? []).map((p) => ({
       ...p,
@@ -443,10 +461,10 @@ export async function fetchGroupBundle(
     if (!group) {
       throw new Error("找不到指定的比賽組別。");
     }
+    const dbPresets = normalizeBonusPresets(group.bonus_presets);
     const cachedPresets = readBonusPresetsCache(groupId);
-    const resolvedPresets = Array.isArray(group.bonus_presets) && group.bonus_presets.length > 0
-      ? group.bonus_presets
-      : (cachedPresets ?? (Array.isArray(group.bonus_presets) ? group.bonus_presets : []));
+    const resolvedPresets =
+      dbPresets.length > 0 ? dbPresets : (cachedPresets ?? []);
 
     return {
       group: {
@@ -538,12 +556,13 @@ export async function fetchGroupBundle(
   const rawGroup = groups[0];
   const cachedPresets = readBonusPresetsCache(groupId);
   const dbHasPresets = Array.isArray(rawGroup.bonus_presets);
+  const normalizedDbPresets = normalizeBonusPresets(rawGroup.bonus_presets);
   const resolvedPresets =
-    dbHasPresets && (rawGroup.bonus_presets!.length > 0 || cachedPresets === null)
-      ? rawGroup.bonus_presets!
+    dbHasPresets && (normalizedDbPresets.length > 0 || cachedPresets === null)
+      ? normalizedDbPresets
       : (cachedPresets ?? []);
-  if (dbHasPresets && rawGroup.bonus_presets!.length > 0) {
-    writeBonusPresetsCache(groupId, rawGroup.bonus_presets!);
+  if (dbHasPresets && normalizedDbPresets.length > 0) {
+    writeBonusPresetsCache(groupId, normalizedDbPresets);
   }
 
   return {
@@ -980,9 +999,10 @@ export async function dispatchAnonymousJudges(
 export async function updateGroupBonusPresets(
   session: AdminSession,
   groupId: string,
-  presets: AdminBonusItem[]
-): Promise<AdminBonusItem[]> {
-  writeBonusPresetsCache(groupId, presets);
+  presets: string[]
+): Promise<string[]> {
+  const normalized = normalizeBonusPresets(presets);
+  writeBonusPresetsCache(groupId, normalized);
 
   if (session.mode === "demo") {
     const store = readDemoStore();
@@ -991,10 +1011,10 @@ export async function updateGroupBonusPresets(
     if (group.status === "settled") {
       throw new Error("已結算組別不可變更常用加分項。");
     }
-    group.bonus_presets = presets;
+    group.bonus_presets = normalized;
     group.updated_at = new Date().toISOString();
     writeDemoStore(store);
-    return presets;
+    return normalized;
   }
 
   try {
@@ -1004,7 +1024,7 @@ export async function updateGroupBonusPresets(
       {
         method: "PATCH",
         headers: { Prefer: "return=minimal" },
-        body: JSON.stringify({ bonus_presets: presets }),
+        body: JSON.stringify({ bonus_presets: normalized }),
       }
     );
   } catch (err) {
@@ -1018,7 +1038,7 @@ export async function updateGroupBonusPresets(
     }
   }
 
-  return presets;
+  return normalized;
 }
 
 export async function updateGroupStatus(
