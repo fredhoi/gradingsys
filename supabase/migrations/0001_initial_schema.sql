@@ -972,7 +972,7 @@ CREATE POLICY "Judges read own score_submissions"
 DROP POLICY IF EXISTS "Judges insert own score_submission once for active group" ON public.score_submissions;
 CREATE POLICY "Judges insert own score_submission once for active group"
   ON public.score_submissions FOR INSERT
-  TO authenticated
+  TO anon, authenticated
   WITH CHECK (
     EXISTS (
       SELECT 1
@@ -980,7 +980,7 @@ CREATE POLICY "Judges insert own score_submission once for active group"
       JOIN public.competition_groups g ON g.id = gj.group_id
       WHERE gj.id = public.score_submissions.judge_id
         AND gj.group_id = public.score_submissions.group_id
-        AND gj.auth_user_id = auth.uid()
+        AND (auth.role() = 'anon' OR gj.auth_user_id = auth.uid())
         AND gj.status IN ('pending', 'active')
         AND g.status = 'active'
     )
@@ -1010,7 +1010,7 @@ CREATE POLICY "Judges read own score_items"
 DROP POLICY IF EXISTS "Judges insert own score_items" ON public.score_items;
 CREATE POLICY "Judges insert own score_items"
   ON public.score_items FOR INSERT
-  TO authenticated
+  TO anon, authenticated
   WITH CHECK (
     EXISTS (
       SELECT 1
@@ -1018,7 +1018,7 @@ CREATE POLICY "Judges insert own score_items"
       JOIN public.group_judges gj ON gj.id = ss.judge_id
       WHERE ss.id = public.score_items.submission_id
         AND ss.group_id = public.score_items.group_id
-        AND gj.auth_user_id = auth.uid()
+        AND (auth.role() = 'anon' OR gj.auth_user_id = auth.uid())
     )
   );
 

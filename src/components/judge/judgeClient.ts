@@ -38,14 +38,6 @@ export interface JudgeGroupBundle {
   submissionsByParticipant: Record<string, LockedSubmissionView>;
 }
 
-interface StoredAnonSession {
-  accessToken: string;
-  refreshToken: string;
-  expiresAt: number;
-  userId: string;
-}
-
-const AUTH_STORAGE_KEY = "gradingsys_judge_anon_session_v1";
 const DEMO_SUBMISSIONS_PREFIX = "gradingsys_judge_demo_submissions_v1";
 const ADMIN_DEMO_STORE_KEY = "gradingsys_demo_store_v1";
 const WEBHOOK_STORAGE_KEY = "gradingsys_google_sheets_webhook_url";
@@ -110,11 +102,10 @@ export function resolveWebhookUrl(explicitUrl?: string | null): string {
   return "";
 }
 
-async function fetchWebhookUrlFromSupabase(accessToken: string): Promise<string> {
+async function fetchWebhookUrlFromSupabase(): Promise<string> {
   try {
-    const rows = await supabaseRestGet<Array<{ value: string }>>(
-      "app_settings?key=eq.google_sheets_webhook_url&select=value&limit=1",
-      accessToken
+    const rows = await supabaseRestRequest<Array<{ value: string }>>(
+      "app_settings?key=eq.google_sheets_webhook_url&select=value&limit=1"
     );
     return rows[0]?.value?.trim() ?? "";
   } catch {
@@ -373,133 +364,78 @@ function saveDemoSubmissions(
 }
 
 // ----------------------------------------------------------------------------
-// Supabase Anonymous Auth + REST/RPC Client (Native Fetch)
+// Supabase Anon REST Client (Native Fetch — 不強制依賴匿名登入)
 // ----------------------------------------------------------------------------
 
-async function readStoredSession(): Promise<StoredAnonSession | null> {
-  if (typeof window === "undefined") return null;
-  try {
-    const raw = window.localStorage.getItem(AUTH_STORAGE_KEY);
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as StoredAnonSession;
-    if (!parsed.accessToken || !parsed.refreshToken || !parsed.userId) {
-      return null;
-    }
-    return parsed;
-  } catch {
-    return null;
-  }
-}
-
-function writeStoredSession(session: StoredAnonSession): void {
-  if (typeof window === "undefined") return;
-  window.localStorage.setItem(AUTH_STORAGE_KEY, JSON.stringify(session));
-}
-
-async function ensureAnonymousSession(judgeCode: string): Promise<StoredAnonSession> {
-  const cfg = getSupabaseConfig();
-  if (!cfg) {
-    throw new Error("Supabase environment variables are not configured.");
-  }
-
-  const existing = await readStoredSession();
-  const nowSec = Math.floor(Date.now() / 1000);
-
-  if (existing && existing.expiresAt > nowSec + 60) {
-    return existing;
-  }
-
-  if (existing && existing.refreshToken) {
-    const refreshRes = await fetch(
-      `${cfg.url}/auth/v1/token?grant_type=refresh_token`,
-      {
-        method: "POST",
-        headers: {
-          apikey: cfg.anonKey,
-          "Content-Type": "application/json",
-        },
-        body: JSON.stringify({ refresh_token: existing.refreshToken }),
-      }
-    );
-
-    if (refreshRes.ok) {
-      const data = await refreshRes.json();
-      const refreshed: StoredAnonSession = {
-        accessToken: data.access_token,
-        refreshToken: data.refresh_token,
-        expiresAt:
-          typeof data.expires_at === "number"
-            ? data.expires_at
-            : nowSec + (Number(data.expires_in) || 3600),
-        userId: data.user?.id ?? existing.userId,
-      };
-      writeStoredSession(refreshed);
-      return refreshed;
-    }
-  }
-
-  // Anonymous sign-up via Supabase GoTrue
-  const signupRes = await fetch(`${cfg.url}/auth/v1/signup`, {
-    method: "POST",
-    headers: {
-      apikey: cfg.anonKey,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      data: { judge_code: judgeCode },
-    }),
-  });
-
-  if (!signupRes.ok) {
-    const errText = await signupRes.text();
-    throw new Error(`匿名登入失敗 (${signupRes.status}): ${errText}`);
-  }
-
-  const data = await signupRes.json();
-  if (!data.access_token || !data.user?.id) {
-    throw new Error("Supabase 未回傳有效的匿名登入憑證，請確認已啟用 Anonymous Sign-Ins。");
-  }
-
-  const created: StoredAnonSession = {
-    accessToken: data.access_token,
-    refreshToken: data.refresh_token,
-    expiresAt:
-      typeof data.expires_at === "number"
-        ? data.expires_at
-        : nowSec + (Number(data.expires_in) || 3600),
-    userId: data.user.id,
-  };
-  writeStoredSession(created);
-  return created;
-}
-
-async function supabaseRestGet<T>(
+async function supabaseRestRequest<T>(
   pathWithQuery: string,
-  accessToken: string
+  options: RequestInit = {}
 ): Promise<T> {
   const cfg = getSupabaseConfig();
   if (!cfg) throw new Error("Supabase not configured.");
 
+  const headers: Record<string, string> = {
+    apikey: cfg.anonKey,
+    Authorization: `Bearer ${cfg.anonKey}`,
+    Accept: "application/json",
+    ...(options.body ? { "Content-Type": "application/json" } : {}),
+    ...(options.headers as Record<string, string> | undefined),
+  };
+
   const res = await fetch(`${cfg.url}/rest/v1/${pathWithQuery}`, {
-    method: "GET",
-    headers: {
-      apikey: cfg.anonKey,
-      Authorization: `Bearer ${accessToken}`,
-      Accept: "application/json",
-    },
     cache: "no-store",
+    ...options,
+    headers,
   });
 
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(`讀取資料失敗 (${res.status}): ${text}`);
+    const errText = await res.text();
+    throw new Error(`資料庫請求失敗 (${res.status}): ${errText}`);
   }
 
-  return (await res.json()) as T;
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await res.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text) as T;
+}
+
+async function resolveJudgeSeat(
+  groupId: string,
+  groupName: string,
+  judgeCode: string
+): Promise<GroupJudgeRow> {
+  const trimmedCode = judgeCode.trim();
+  if (!trimmedCode) {
+    throw new Error("請輸入有效的評審代碼。");
+  }
+
+  const encodedGroupId = encodeURIComponent(groupId);
+  const judges = await supabaseRestRequest<GroupJudgeRow[]>(
+    `group_judges?group_id=eq.${encodedGroupId}&select=*`
+  );
+
+  const matched = judges.find(
+    (j) => j.judge_code.toLowerCase() === trimmedCode.toLowerCase()
+  );
+
+  if (!matched) {
+    throw new Error(
+      `評審代碼「${trimmedCode}」尚未派發至「${groupName}」，請確認代碼或聯繫管理員。`
+    );
+  }
+
+  if (matched.status === "revoked") {
+    throw new Error(`評審代碼「${trimmedCode}」已被停用，請聯繫管理員。`);
+  }
+
+  return matched;
 }
 
 export async function fetchCompetitionGroups(
-  judgeCode: string
+  _judgeCode?: string
 ): Promise<CompetitionGroupRow[]> {
   if (!isSupabaseConfigured()) {
     const shared = readSharedDemoStore();
@@ -509,10 +445,8 @@ export async function fetchCompetitionGroups(
     return DEMO_GROUPS;
   }
 
-  const session = await ensureAnonymousSession(judgeCode);
-  return supabaseRestGet<CompetitionGroupRow[]>(
-    "competition_groups?status=in.(active,settled)&order=created_at.desc",
-    session.accessToken
+  return supabaseRestRequest<CompetitionGroupRow[]>(
+    "competition_groups?status=in.(active,settled)&order=created_at.desc"
   );
 }
 
@@ -626,43 +560,53 @@ export async function fetchJudgeGroupBundle(
     };
   }
 
-  const cfg = getSupabaseConfig()!;
-  const session = await ensureAnonymousSession(judgeCode);
   const encodedGroupId = encodeURIComponent(group.id);
+  const matchedJudge = await resolveJudgeSeat(
+    group.id,
+    group.group_name,
+    judgeCode
+  );
 
-  // 先認領或驗證匿名評審席次（將 auth.uid() 綁定至對應 Judge-01..Judge-N）
-  const claimRes = await fetch(`${cfg.url}/rest/v1/rpc/claim_judge_seat`, {
-    method: "POST",
-    headers: {
-      apikey: cfg.anonKey,
-      Authorization: `Bearer ${session.accessToken}`,
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({
-      p_group_id: group.id,
-      p_judge_code: judgeCode,
-    }),
-  });
-
-  if (!claimRes.ok) {
-    const errText = await claimRes.text();
-    throw new Error(`無法認領評審席次 (${claimRes.status}): ${errText}`);
+  // 非阻斷式更新評審在線狀態與最後活動時間（同步反映於 judge_group_progress）
+  const nowIso = new Date().toISOString();
+  const nextStatus =
+    matchedJudge.status === "pending" ? "active" : matchedJudge.status;
+  let judgeRecord: GroupJudgeRow = {
+    ...matchedJudge,
+    joined_at: matchedJudge.joined_at ?? nowIso,
+    last_active_at: nowIso,
+    status: nextStatus,
+  };
+  try {
+    const updatedRows = await supabaseRestRequest<GroupJudgeRow[]>(
+      `group_judges?id=eq.${encodeURIComponent(matchedJudge.id)}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          joined_at: judgeRecord.joined_at,
+          last_active_at: nowIso,
+          status: nextStatus,
+        }),
+      }
+    );
+    if (updatedRows?.[0]) {
+      judgeRecord = updatedRows[0];
+    }
+  } catch {
+    // Graceful fallback: continue loading group criteria & participants
   }
 
-  const judgeRecord = (await claimRes.json()) as GroupJudgeRow;
-
+  const encodedJudgeId = encodeURIComponent(judgeRecord.id);
   const [criteria, participants, submissions] = await Promise.all([
-    supabaseRestGet<GroupCriterionRow[]>(
-      `group_criteria?group_id=eq.${encodedGroupId}&order=sort_order.asc,name.asc`,
-      session.accessToken
+    supabaseRestRequest<GroupCriterionRow[]>(
+      `group_criteria?group_id=eq.${encodedGroupId}&order=sort_order.asc,name.asc`
     ),
-    supabaseRestGet<ParticipantRow[]>(
-      `participants?group_id=eq.${encodedGroupId}&order=display_order.asc,participant_code.asc`,
-      session.accessToken
+    supabaseRestRequest<ParticipantRow[]>(
+      `participants?group_id=eq.${encodedGroupId}&order=display_order.asc,participant_code.asc`
     ),
-    supabaseRestGet<ScoreSubmissionRow[]>(
-      `score_submissions?group_id=eq.${encodedGroupId}&select=id,group_id,participant_id,judge_id,weighted_total,is_locked,submitted_at,locked_at`,
-      session.accessToken
+    supabaseRestRequest<ScoreSubmissionRow[]>(
+      `score_submissions?group_id=eq.${encodedGroupId}&judge_id=eq.${encodedJudgeId}&select=id,group_id,participant_id,judge_id,weighted_total,is_locked,submitted_at,locked_at`
     ),
   ]);
 
@@ -670,9 +614,8 @@ export async function fetchJudgeGroupBundle(
   let scoreItems: ScoreItemRow[] = [];
   if (submissionIds.length > 0) {
     const inList = submissionIds.map((id) => encodeURIComponent(id)).join(",");
-    scoreItems = await supabaseRestGet<ScoreItemRow[]>(
-      `score_items?submission_id=in.(${inList})`,
-      session.accessToken
+    scoreItems = await supabaseRestRequest<ScoreItemRow[]>(
+      `score_items?submission_id=in.(${inList})`
     );
   }
 
@@ -917,24 +860,31 @@ export async function submitAndLockScore(
   }
 
   const cfg = getSupabaseConfig()!;
-  const session = await ensureAnonymousSession(judgeCode);
+  const matchedJudge = await resolveJudgeSeat(
+    group.id,
+    group.group_name,
+    judgeCode
+  );
 
-  const rpcRes = await fetch(`${cfg.url}/rest/v1/rpc/submit_locked_score`, {
+  const subRes = await fetch(`${cfg.url}/rest/v1/score_submissions`, {
     method: "POST",
     headers: {
       apikey: cfg.anonKey,
-      Authorization: `Bearer ${session.accessToken}`,
+      Authorization: `Bearer ${cfg.anonKey}`,
       "Content-Type": "application/json",
+      Prefer: "return=representation",
     },
     body: JSON.stringify({
-      p_group_id: group.id,
-      p_participant_id: participant.id,
-      p_scores: scoresByCriterionId,
+      group_id: group.id,
+      participant_id: participant.id,
+      judge_id: matchedJudge.id,
+      weighted_total: computed.weightedTotal,
+      is_locked: true,
     }),
   });
 
-  if (!rpcRes.ok) {
-    const errText = await rpcRes.text();
+  if (!subRes.ok) {
+    const errText = await subRes.text();
     if (
       errText.includes("duplicate key") ||
       errText.includes("unique") ||
@@ -942,16 +892,76 @@ export async function submitAndLockScore(
     ) {
       throw new Error("您已對此參賽者完成評分並鎖定，資料庫拒絕重複提交。");
     }
-    throw new Error(`提交評分失敗 (${rpcRes.status}): ${errText}`);
+    throw new Error(`提交評分失敗 (${subRes.status}): ${errText}`);
   }
 
-  const rpcData = await rpcRes.json();
-  submissionId = typeof rpcData === "string" ? rpcData : String(rpcData);
+  const createdSubmissions = (await subRes.json()) as ScoreSubmissionRow[];
+  submissionId = createdSubmissions[0]?.id ?? "";
+  if (!submissionId) {
+    throw new Error("建立評分紀錄失敗，請稍後再試。");
+  }
+
+  const itemPayloads = criteria.map((c) => ({
+    group_id: group.id,
+    submission_id: submissionId,
+    criterion_id: c.id,
+    criterion_name: c.name,
+    weight_snapshot: Number(c.weight),
+    score: scoresByCriterionId[c.id],
+  }));
+
+  const itemsRes = await fetch(`${cfg.url}/rest/v1/score_items`, {
+    method: "POST",
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${cfg.anonKey}`,
+      "Content-Type": "application/json",
+      Prefer: "return=minimal",
+    },
+    body: JSON.stringify(itemPayloads),
+  });
+
+  if (!itemsRes.ok) {
+    const errText = await itemsRes.text();
+    throw new Error(`寫入評分明細失敗 (${itemsRes.status}): ${errText}`);
+  }
+
+  // 更新 group_judges 完成進度（同步反映於 judge_group_progress）
+  try {
+    const encodedGroupId = encodeURIComponent(group.id);
+    const encodedJudgeId = encodeURIComponent(matchedJudge.id);
+    const [groupParticipants, judgeSubmissions] = await Promise.all([
+      supabaseRestRequest<Array<{ id: string }>>(
+        `participants?group_id=eq.${encodedGroupId}&select=id`
+      ),
+      supabaseRestRequest<Array<{ id: string }>>(
+        `score_submissions?group_id=eq.${encodedGroupId}&judge_id=eq.${encodedJudgeId}&select=id`
+      ),
+    ]);
+    const isCompleted =
+      groupParticipants.length > 0 &&
+      judgeSubmissions.length >= groupParticipants.length;
+
+    await supabaseRestRequest<void>(
+      `group_judges?id=eq.${encodedJudgeId}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({
+          joined_at: matchedJudge.joined_at ?? nowIso,
+          last_active_at: nowIso,
+          status: isCompleted ? "completed" : "active",
+          completed_at: isCompleted ? nowIso : null,
+        }),
+      }
+    );
+  } catch {
+    // Non-blocking: submission is already persisted and locked
+  }
 
   let sheetsSynced: boolean | undefined;
   const resolvedWebhook =
-    (await fetchWebhookUrlFromSupabase(session.accessToken)) ||
-    resolveWebhookUrl(webhookUrl);
+    (await fetchWebhookUrlFromSupabase()) || resolveWebhookUrl(webhookUrl);
   if (resolvedWebhook) {
     sheetsSynced = await syncScoreToGoogleSheets(resolvedWebhook, {
       action: "submit_score",
