@@ -81,6 +81,7 @@ export interface ParticipantSettlementResult {
   judgesAverage: number | null;
   adminBonusTotal: number;
   adminBonusDetail: string;
+  adminBonusesBreakdown: Record<string, number>;
   overtimePenalty: number;
   finalAverage: number | null;
   rankNumber: number | null;
@@ -96,16 +97,21 @@ export interface ParticipantSettlementResult {
 
 export interface GoogleSheetsSettlementRow {
   participantId: string;
+  participantNumber: string;
   participantName: string;
   performanceItem: string;
   judgesBreakdown: string;
+  judgeScoresBreakdown: Record<string, number>;
   judgesAverage: number | null;
+  criteriaAveragesBreakdown: Record<string, number>;
   adminBonusTotal: number;
   adminBonusDetail: string;
+  adminBonusesBreakdown: Record<string, number>;
   overtimePenalty: number;
   finalAverage: number | null;
   rank: string;
   awards: string[];
+  award: string;
 }
 
 export interface GroupSettlementResult {
@@ -364,6 +370,7 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
     judgesAverage: number | null;
     adminBonusTotal: number;
     adminBonusDetail: string;
+    adminBonusesBreakdown: Record<string, number>;
     overtimePenalty: number;
     finalAverage: number | null;
     criterionAverages: Record<string, number>;
@@ -431,6 +438,7 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
     const rawBonuses = Array.isArray(p.adminBonuses) ? p.adminBonuses : [];
     let adminBonusSum = 0;
     const bonusLabels: string[] = [];
+    const adminBonusesMap = new Map<string, number>();
 
     for (const bonus of rawBonuses) {
       const bonusName = bonus.name?.trim();
@@ -445,6 +453,15 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
       adminBonusSum += bonus.points;
       const sign = bonus.points >= 0 ? "+" : "";
       bonusLabels.push(`${bonusName}${sign}${bonus.points}`);
+      adminBonusesMap.set(
+        bonusName,
+        roundToTwoDecimals((adminBonusesMap.get(bonusName) ?? 0) + bonus.points)
+      );
+    }
+
+    const adminBonusesBreakdown: Record<string, number> = {};
+    for (const [bonusName, sumPoints] of adminBonusesMap.entries()) {
+      adminBonusesBreakdown[`[行政加分] ${bonusName}`] = sumPoints;
     }
 
     const adminBonusTotal = roundToTwoDecimals(adminBonusSum);
@@ -467,6 +484,7 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
       judgesAverage,
       adminBonusTotal,
       adminBonusDetail,
+      adminBonusesBreakdown,
       overtimePenalty,
       finalAverage,
       criterionAverages,
@@ -538,19 +556,36 @@ export function settleGroup(input: SettleGroupInput): GroupSettlementResult {
     ...unscoredParticipants,
   ];
 
-  const googleSheetsResults: GoogleSheetsSettlementRow[] = orderedParticipants.map((p) => ({
-    participantId: p.participantId,
-    participantName: p.participantName,
-    performanceItem: p.performanceItem,
-    judgesBreakdown: p.judgesBreakdown,
-    judgesAverage: p.judgesAverage,
-    adminBonusTotal: p.adminBonusTotal,
-    adminBonusDetail: p.adminBonusDetail,
-    overtimePenalty: p.overtimePenalty > 0 ? -p.overtimePenalty : 0,
-    finalAverage: p.finalAverage,
-    rank: p.rank,
-    awards: p.awards,
-  }));
+  const googleSheetsResults: GoogleSheetsSettlementRow[] = orderedParticipants.map((p) => {
+    const judgeScoresBreakdown: Record<string, number> = {};
+    for (const jt of p.judgeTotals) {
+      judgeScoresBreakdown[`[評審] ${jt.judgeId}`] = jt.weightedTotal;
+    }
+
+    const criteriaAveragesBreakdown: Record<string, number> = {};
+    for (const [criterionName, avgScore] of Object.entries(p.criterionAverages)) {
+      criteriaAveragesBreakdown[`[項目均分] ${criterionName}`] = avgScore;
+    }
+
+    return {
+      participantId: p.participantId,
+      participantNumber: p.participantId,
+      participantName: p.participantName,
+      performanceItem: p.performanceItem,
+      judgesBreakdown: p.judgesBreakdown,
+      judgeScoresBreakdown,
+      judgesAverage: p.judgesAverage,
+      criteriaAveragesBreakdown,
+      adminBonusTotal: p.adminBonusTotal,
+      adminBonusDetail: p.adminBonusDetail,
+      adminBonusesBreakdown: p.adminBonusesBreakdown,
+      overtimePenalty: p.overtimePenalty > 0 ? -p.overtimePenalty : 0,
+      finalAverage: p.finalAverage,
+      rank: p.rank,
+      awards: p.awards,
+      award: p.awards.join("、"),
+    };
+  });
 
   return {
     groupName,

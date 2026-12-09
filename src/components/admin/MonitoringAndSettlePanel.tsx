@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { AdminConfirmModal } from "./AdminConfirmModal";
 import {
+  roundToTwoDecimals,
   settleGroup,
   type GroupSettlementResult,
 } from "@/lib/scoringEngine";
@@ -278,20 +279,72 @@ export function MonitoringAndSettlePanel({
     setSyncingWebhook(true);
     setWebhookStatus(null);
 
+    const judgeById = new Map(judges.map((j) => [j.id, j]));
+    const participantById = new Map(participants.map((p) => [p.id, p]));
+
     const payloadRows: SettleGroupWebhookResultItem[] = settlementResults.map(
-      (r) => ({
-        participantId: r.participant_code,
-        participantName: r.participant_name,
-        performanceItem: r.performance_item,
-        judgesBreakdown: r.judges_breakdown,
-        judgesAverage: r.judges_average ?? r.final_average,
-        adminBonusTotal: Number(r.admin_bonus_total ?? 0),
-        adminBonusDetail: r.admin_bonus_detail ?? "",
-        overtimePenalty: Number(r.overtime_penalty ?? 0) > 0 ? -Number(r.overtime_penalty) : 0,
-        finalAverage: r.final_average,
-        rank: r.rank_label,
-        awards: r.awards,
-      })
+      (r) => {
+        const judgeScoresBreakdown: Record<string, number> = {};
+        const pSubmissions = submissions
+          .filter((s) => s.participant_id === r.participant_id)
+          .sort((a, b) => {
+            const codeA = judgeById.get(a.judge_id)?.judge_code ?? a.judge_id;
+            const codeB = judgeById.get(b.judge_id)?.judge_code ?? b.judge_id;
+            return codeA.localeCompare(codeB);
+          });
+        for (const sub of pSubmissions) {
+          const jCode = judgeById.get(sub.judge_id)?.judge_code ?? sub.judge_id;
+          judgeScoresBreakdown[`[評審] ${jCode}`] = roundToTwoDecimals(
+            Number(sub.weighted_total)
+          );
+        }
+
+        const criteriaAveragesBreakdown: Record<string, number> = {};
+        const rawCritAvgs = r.criterion_averages ?? {};
+        for (const c of criteria) {
+          if (Object.prototype.hasOwnProperty.call(rawCritAvgs, c.name)) {
+            criteriaAveragesBreakdown[`[項目均分] ${c.name}`] =
+              roundToTwoDecimals(Number(rawCritAvgs[c.name]));
+          }
+        }
+        for (const [cName, val] of Object.entries(rawCritAvgs)) {
+          const key = `[項目均分] ${cName}`;
+          if (!Object.prototype.hasOwnProperty.call(criteriaAveragesBreakdown, key)) {
+            criteriaAveragesBreakdown[key] = roundToTwoDecimals(Number(val));
+          }
+        }
+
+        const adminBonusesBreakdown: Record<string, number> = {};
+        const pRecord = participantById.get(r.participant_id);
+        for (const bonus of pRecord?.admin_bonuses ?? []) {
+          const bName = bonus.name?.trim();
+          if (!bName || !Number.isFinite(Number(bonus.points))) continue;
+          const key = `[行政加分] ${bName}`;
+          adminBonusesBreakdown[key] = roundToTwoDecimals(
+            (adminBonusesBreakdown[key] ?? 0) + Number(bonus.points)
+          );
+        }
+
+        return {
+          participantId: r.participant_code,
+          participantNumber: r.participant_code,
+          participantName: r.participant_name,
+          performanceItem: r.performance_item,
+          judgesBreakdown: r.judges_breakdown,
+          judgeScoresBreakdown,
+          judgesAverage: r.judges_average ?? r.final_average,
+          criteriaAveragesBreakdown,
+          adminBonusTotal: Number(r.admin_bonus_total ?? 0),
+          adminBonusDetail: r.admin_bonus_detail ?? "",
+          adminBonusesBreakdown,
+          overtimePenalty:
+            Number(r.overtime_penalty ?? 0) > 0 ? -Number(r.overtime_penalty) : 0,
+          finalAverage: r.final_average,
+          rank: r.rank_label,
+          awards: r.awards,
+          award: (r.awards ?? []).join("、"),
+        };
+      }
     );
 
     const res = await sendSettleGroupWebhook(

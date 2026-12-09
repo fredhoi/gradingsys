@@ -823,6 +823,39 @@ export async function fetchJudgeGroupBundle(
 // Google Sheets 實時同步（規範第五條：嚴禁使用 application/json）
 // ----------------------------------------------------------------------------
 
+export function buildSubmitScoreWebhookPayload(params: {
+  submittedAt: string;
+  groupName: string;
+  judgeCode: string;
+  participantCode: string;
+  participantName: string;
+  performanceItem: string;
+  scoresWithWeights: Array<{ name: string; score: number; weight: number }>;
+  weightedTotal: number;
+}): SubmitScoreWebhookPayload {
+  const criteriaBreakdown: Record<string, number> = {};
+  for (const item of params.scoresWithWeights) {
+    criteriaBreakdown[`[評分項] ${item.name} (${item.weight}%)`] = item.score;
+  }
+
+  return {
+    action: "submit_score",
+    data: {
+      submittedAt: params.submittedAt,
+      groupName: params.groupName,
+      judgeId: params.judgeCode,
+      judgeCode: params.judgeCode,
+      participantId: params.participantCode,
+      participantNumber: params.participantCode,
+      participantName: params.participantName,
+      performanceItem: params.performanceItem,
+      scores: params.scoresWithWeights,
+      criteriaBreakdown,
+      weightedTotal: params.weightedTotal,
+    },
+  };
+}
+
 export async function syncScoreToGoogleSheets(
   webhookUrl: string,
   payload: SubmitScoreWebhookPayload
@@ -980,18 +1013,19 @@ export async function submitAndLockScore(
 
       const resolvedWebhook = resolveWebhookUrl(webhookUrl);
       if (resolvedWebhook) {
-        lockedView.sheetsSynced = await syncScoreToGoogleSheets(resolvedWebhook, {
-          action: "submit_score",
-          data: {
+        lockedView.sheetsSynced = await syncScoreToGoogleSheets(
+          resolvedWebhook,
+          buildSubmitScoreWebhookPayload({
+            submittedAt: nowIso,
             groupName: group.group_name,
-            judgeId: judgeCode,
-            participantId: participant.participant_code,
+            judgeCode,
+            participantCode: participant.participant_code,
             participantName: participant.name_or_class,
             performanceItem: participant.performance_item,
-            scores: computed.scoresWithWeights,
+            scoresWithWeights: computed.scoresWithWeights,
             weightedTotal: computed.weightedTotal,
-          },
-        });
+          })
+        );
       }
 
       return lockedView;
@@ -1019,18 +1053,19 @@ export async function submitAndLockScore(
 
     const resolvedWebhook = resolveWebhookUrl(webhookUrl);
     if (resolvedWebhook) {
-      lockedView.sheetsSynced = await syncScoreToGoogleSheets(resolvedWebhook, {
-        action: "submit_score",
-        data: {
+      lockedView.sheetsSynced = await syncScoreToGoogleSheets(
+        resolvedWebhook,
+        buildSubmitScoreWebhookPayload({
+          submittedAt: nowIso,
           groupName: group.group_name,
-          judgeId: judgeCode,
-          participantId: participant.participant_code,
+          judgeCode,
+          participantCode: participant.participant_code,
           participantName: participant.name_or_class,
           performanceItem: participant.performance_item,
-          scores: computed.scoresWithWeights,
+          scoresWithWeights: computed.scoresWithWeights,
           weightedTotal: computed.weightedTotal,
-        },
-      });
+        })
+      );
     }
 
     existing[participant.id] = lockedView;
@@ -1142,18 +1177,19 @@ export async function submitAndLockScore(
   const resolvedWebhook =
     (await fetchWebhookUrlFromSupabase()) || resolveWebhookUrl(webhookUrl);
   if (resolvedWebhook) {
-    sheetsSynced = await syncScoreToGoogleSheets(resolvedWebhook, {
-      action: "submit_score",
-      data: {
+    sheetsSynced = await syncScoreToGoogleSheets(
+      resolvedWebhook,
+      buildSubmitScoreWebhookPayload({
+        submittedAt: nowIso,
         groupName: group.group_name,
-        judgeId: judgeCode,
-        participantId: participant.participant_code,
+        judgeCode,
+        participantCode: participant.participant_code,
         participantName: participant.name_or_class,
         performanceItem: participant.performance_item,
-        scores: computed.scoresWithWeights,
+        scoresWithWeights: computed.scoresWithWeights,
         weightedTotal: computed.weightedTotal,
-      },
-    });
+      })
+    );
   }
 
   return {

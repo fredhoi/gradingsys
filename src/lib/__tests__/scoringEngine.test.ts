@@ -394,29 +394,47 @@ describe("settleGroup — ranking, ties, special awards & Google Sheets output",
     expect(result.googleSheetsResults).toEqual([
       {
         participantId: "A01",
+        participantNumber: "A01",
         participantName: "王小明 / 3年2班",
         performanceItem: "自彈自唱《晴天》",
         judgesBreakdown: "Judge-01: 90.2, Judge-02: 85.0, Judge-03: 94.5",
+        judgeScoresBreakdown: {
+          "[評審] Judge-01": 90.2,
+          "[評審] Judge-02": 85,
+          "[評審] Judge-03": 94.5,
+        },
         judgesAverage: 90.2,
+        criteriaAveragesBreakdown: {
+          "[項目均分] 技巧": 90.67,
+          "[項目均分] 創意": 89.33,
+          "[項目均分] 台風": 89.44,
+        },
         adminBonusTotal: 0,
         adminBonusDetail: "",
+        adminBonusesBreakdown: {},
         overtimePenalty: 0,
         finalAverage: 90.2,
         rank: "冠軍",
         awards: ["冠軍", "最具創意獎"],
+        award: "冠軍、最具創意獎",
       },
       {
         participantId: "A02",
+        participantNumber: "A02",
         participantName: "缺席者 / 3年9班",
         performanceItem: "未登場",
         judgesBreakdown: "",
+        judgeScoresBreakdown: {},
         judgesAverage: null,
+        criteriaAveragesBreakdown: {},
         adminBonusTotal: 0,
         adminBonusDetail: "",
+        adminBonusesBreakdown: {},
         overtimePenalty: 0,
         finalAverage: null,
         rank: "未評分",
         awards: [],
+        award: "",
       },
     ]);
   });
@@ -542,12 +560,65 @@ describe("settleGroup — ranking, ties, special awards & Google Sheets output",
 
     expect(result.googleSheetsResults[1]).toMatchObject({
       participantId: "P03",
+      participantNumber: "P03",
       judgesAverage: 88,
       adminBonusTotal: 3,
       adminBonusDetail: "班級參與度+3",
+      adminBonusesBreakdown: {
+        "[行政加分] 班級參與度": 3,
+      },
       overtimePenalty: -5,
       finalAverage: 86,
       rank: "亞軍",
+      award: "亞軍",
     });
+
+    expect(result.googleSheetsResults[0]).toMatchObject({
+      participantId: "P02",
+      judgeScoresBreakdown: {
+        "[評審] J1": 84,
+        "[評審] J2": 86,
+        "[評審] J3": 88,
+      },
+      criteriaAveragesBreakdown: {
+        "[項目均分] 技巧": 86,
+        "[項目均分] 創意": 86,
+        "[項目均分] 台風": 86,
+      },
+      adminBonusesBreakdown: {
+        "[行政加分] 班級參與度": 3,
+        "[行政加分] 環保加分": 2,
+      },
+    });
+  });
+
+  it("aggregates duplicate admin bonus names into adminBonusesBreakdown", () => {
+    const result = settleGroup({
+      groupName: "加分合併測試組",
+      criteria: DEFAULT_CRITERIA,
+      participants: [
+        {
+          participantId: "B01",
+          participantName: "測試隊伍",
+          performanceItem: "演出",
+          submissions: [
+            uniformScores("Judge-01", 80),
+            uniformScores("Judge-02", 90),
+            uniformScores("Judge-03", 85),
+          ],
+          adminBonuses: [
+            { id: "1", name: "團隊默契", points: 1.5 },
+            { id: "2", name: "團隊默契", points: 1.5 },
+            { id: "3", name: "環保加分", points: 2 },
+          ],
+        },
+      ],
+    });
+
+    expect(result.googleSheetsResults[0].adminBonusesBreakdown).toEqual({
+      "[行政加分] 團隊默契": 3,
+      "[行政加分] 環保加分": 2,
+    });
+    expect(result.googleSheetsResults[0].adminBonusTotal).toBe(5);
   });
 });

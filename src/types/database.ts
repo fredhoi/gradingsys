@@ -139,9 +139,12 @@ export interface TestWebhookPayload {
 export interface SubmitScoreWebhookPayload {
   action: "submit_score";
   data: {
+    submittedAt: string;
     groupName: string;
     judgeId: string;
+    judgeCode: string;
     participantId: string;
+    participantNumber: string;
     participantName: string;
     performanceItem: string;
     scores: Array<{
@@ -149,22 +152,28 @@ export interface SubmitScoreWebhookPayload {
       score: number;
       weight: number;
     }>;
+    criteriaBreakdown: Record<string, number>;
     weightedTotal: number;
   };
 }
 
 export interface SettleGroupWebhookResultItem {
   participantId: string;
+  participantNumber: string;
   participantName: string;
   performanceItem: string;
   judgesBreakdown: string;
+  judgeScoresBreakdown: Record<string, number>;
   judgesAverage: number | null;
+  criteriaAveragesBreakdown: Record<string, number>;
   adminBonusTotal: number;
   adminBonusDetail: string;
+  adminBonusesBreakdown: Record<string, number>;
   overtimePenalty: number;
   finalAverage: number | null;
   rank: string;
   awards: string[];
+  award: string;
 }
 
 export interface SettleGroupWebhookPayload {
