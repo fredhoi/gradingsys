@@ -4,6 +4,7 @@ import type {
   GroupCriterionRow,
   GroupJudgeRow,
   GroupStatus,
+  JudgeGroupProgressRow,
   ParticipantRow,
   ScoreItemRow,
   ScoreSubmissionRow,
@@ -31,6 +32,14 @@ export interface GroupBundle {
   submissions: ScoreSubmissionRow[];
   scoreItems: ScoreItemRow[];
   settlementResults: SettlementResultRow[];
+}
+
+export interface GroupRecordSummary {
+  group: CompetitionGroupRow;
+  participantCount: number;
+  judgeSeatCount: number;
+  completedJudgeCount: number;
+  submittedScoreCount: number;
 }
 
 export interface CsvParticipantInput {
@@ -1293,6 +1302,422 @@ export async function simulateDemoJudgeSubmission(
   }
 
   writeDemoStore(store);
+}
+
+// ----------------------------------------------------------------------------
+// 組別紀錄總覽與管理維護操作（刪除、清空、改名、解除結算、單筆退回）
+// ----------------------------------------------------------------------------
+
+function isMissingRpcError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  const lower = msg.toLowerCase();
+  return (
+    lower.includes("could not find the function") ||
+    lower.includes("pgrst202") ||
+    lower.includes("404")
+  );
+}
+
+export async function fetchGroupRecordSummaries(
+  session: AdminSession
+): Promise<GroupRecordSummary[]> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const sortedGroups = [...store.groups].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+    return sortedGroups.map((group) => {
+      const pCount = store.participants.filter((p) => p.group_id === group.id).length;
+      const activeJudges = store.judges.filter(
+        (j) => j.group_id === group.id && j.status !== "revoked"
+      );
+      const groupSubs = store.submissions.filter((s) => s.group_id === group.id);
+      const completedCount = activeJudges.filter((j) => {
+        if (j.status === "completed") return true;
+        if (pCount === 0) return false;
+        const jSubs = groupSubs.filter((s) => s.judge_id === j.id).length;
+        return jSubs >= pCount;
+      }).length;
+      return {
+        group,
+        participantCount: pCount,
+        judgeSeatCount: activeJudges.length || Number(group.judge_count ?? 0),
+        completedJudgeCount: completedCount,
+        submittedScoreCount: groupSubs.length,
+      };
+    });
+  }
+
+  const [groups, participants, progressRows, submissions] = await Promise.all([
+    supabaseRest<CompetitionGroupRow[]>(
+      session,
+      "competition_groups?select=*&order=created_at.desc"
+    ),
+    supabaseRest<Array<{ id: string; group_id: string }>>(
+      session,
+      "participants?select=id,group_id"
+    ),
+    supabaseRest<JudgeGroupProgressRow[]>(
+      session,
+      "judge_group_progress?select=judge_id,group_id,status,total_participants,scored_count"
+    ).catch(() => [] as JudgeGroupProgressRow[]),
+    supabaseRest<Array<{ id: string; group_id: string }>>(
+      session,
+      "score_submissions?select=id,group_id"
+    ).catch(() => [] as Array<{ id: string; group_id: string }>),
+  ]);
+
+  const participantsByGroup = new Map<string, number>();
+  for (const p of participants) {
+    participantsByGroup.set(p.group_id, (participantsByGroup.get(p.group_id) ?? 0) + 1);
+  }
+
+  const submissionsByGroup = new Map<string, number>();
+  for (const s of submissions) {
+    submissionsByGroup.set(s.group_id, (submissionsByGroup.get(s.group_id) ?? 0) + 1);
+  }
+
+  const judgesByGroup = new Map<string, JudgeGroupProgressRow[]>();
+  for (const row of progressRows) {
+    if (row.status === "revoked") continue;
+    const list = judgesByGroup.get(row.group_id) ?? [];
+    list.push(row);
+    judgesByGroup.set(row.group_id, list);
+  }
+
+  return groups.map((group) => {
+    const pCount = participantsByGroup.get(group.id) ?? 0;
+    const gJudges = judgesByGroup.get(group.id) ?? [];
+    const completedCount = gJudges.filter(
+      (j) =>
+        j.status === "completed" ||
+        (j.total_participants > 0 && j.scored_count >= j.total_participants)
+    ).length;
+
+    return {
+      group,
+      participantCount: pCount,
+      judgeSeatCount: gJudges.length || Number(group.judge_count ?? 0),
+      completedJudgeCount: completedCount,
+      submittedScoreCount: submissionsByGroup.get(group.id) ?? 0,
+    };
+  });
+}
+
+export async function deleteCompetitionGroup(
+  session: AdminSession,
+  groupId: string
+): Promise<void> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    store.settlementResults = store.settlementResults.filter((r) => r.group_id !== groupId);
+    store.scoreItems = store.scoreItems.filter((si) => si.group_id !== groupId);
+    store.submissions = store.submissions.filter((s) => s.group_id !== groupId);
+    store.specialAwards = store.specialAwards.filter((a) => a.group_id !== groupId);
+    store.judges = store.judges.filter((j) => j.group_id !== groupId);
+    store.participants = store.participants.filter((p) => p.group_id !== groupId);
+    store.criteria = store.criteria.filter((c) => c.group_id !== groupId);
+    store.groups = store.groups.filter((g) => g.id !== groupId);
+    writeDemoStore(store);
+    if (typeof window !== "undefined") {
+      try {
+        window.localStorage.removeItem(`${BONUS_PRESETS_CACHE_PREFIX}${groupId}`);
+      } catch {
+        // Ignore storage errors
+      }
+    }
+    return;
+  }
+
+  try {
+    await supabaseRest<void>(session, "rpc/admin_delete_group", {
+      method: "POST",
+      body: JSON.stringify({ p_group_id: groupId }),
+    });
+  } catch (err) {
+    if (isMissingRpcError(err)) {
+      throw new Error(
+        "資料庫尚未部署 admin_delete_group 函式，請先於 Supabase SQL Editor 執行最新的 supabase/migrations/0001_initial_schema.sql。"
+      );
+    }
+    throw err;
+  }
+}
+
+export async function resetGroupScores(
+  session: AdminSession,
+  groupId: string
+): Promise<CompetitionGroupRow> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到指定的比賽組別。");
+
+    const now = new Date().toISOString();
+    store.settlementResults = store.settlementResults.filter((r) => r.group_id !== groupId);
+    store.scoreItems = store.scoreItems.filter((si) => si.group_id !== groupId);
+    store.submissions = store.submissions.filter((s) => s.group_id !== groupId);
+
+    for (const judge of store.judges) {
+      if (judge.group_id === groupId && judge.status !== "revoked") {
+        judge.status = "pending";
+        judge.joined_at = null;
+        judge.last_active_at = null;
+        judge.completed_at = null;
+      }
+    }
+
+    for (const participant of store.participants) {
+      if (participant.group_id === groupId) {
+        participant.admin_bonuses = [];
+        participant.is_overtime = false;
+      }
+    }
+
+    group.status = "active";
+    group.settled_at = null;
+    group.updated_at = now;
+    writeDemoStore(store);
+    return { ...group };
+  }
+
+  try {
+    return await supabaseRest<CompetitionGroupRow>(
+      session,
+      "rpc/admin_reset_group_scores",
+      {
+        method: "POST",
+        body: JSON.stringify({ p_group_id: groupId }),
+      }
+    );
+  } catch (err) {
+    if (isMissingRpcError(err)) {
+      throw new Error(
+        "資料庫尚未部署 admin_reset_group_scores 函式，請先於 Supabase SQL Editor 執行最新的 supabase/migrations/0001_initial_schema.sql。"
+      );
+    }
+    throw err;
+  }
+}
+
+export async function renameCompetitionGroup(
+  session: AdminSession,
+  groupId: string,
+  newName: string
+): Promise<CompetitionGroupRow> {
+  const trimmed = newName.trim();
+  if (!trimmed) {
+    throw new Error("組別名稱不可為空白。");
+  }
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到指定的比賽組別。");
+    if (
+      store.groups.some(
+        (g) => g.id !== groupId && g.group_name.toLowerCase() === trimmed.toLowerCase()
+      )
+    ) {
+      throw new Error(`組別名稱「${trimmed}」已存在，請使用不重複的名稱。`);
+    }
+    group.group_name = trimmed;
+    group.updated_at = new Date().toISOString();
+    writeDemoStore(store);
+    return { ...group };
+  }
+
+  try {
+    return await supabaseRest<CompetitionGroupRow>(
+      session,
+      "rpc/admin_rename_group",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          p_group_id: groupId,
+          p_group_name: trimmed,
+        }),
+      }
+    );
+  } catch (err) {
+    if (isMissingRpcError(err)) {
+      const updated = await supabaseRest<CompetitionGroupRow[]>(
+        session,
+        `competition_groups?id=eq.${encodeURIComponent(groupId)}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({ group_name: trimmed }),
+        }
+      );
+      if (!updated[0]) throw new Error("更新組別名稱失敗。");
+      return updated[0];
+    }
+    throw err;
+  }
+}
+
+export async function unlockGroupSettlement(
+  session: AdminSession,
+  groupId: string
+): Promise<CompetitionGroupRow> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到指定的比賽組別。");
+
+    store.settlementResults = store.settlementResults.filter((r) => r.group_id !== groupId);
+    group.status = "active";
+    group.settled_at = null;
+    group.updated_at = new Date().toISOString();
+    writeDemoStore(store);
+    return { ...group };
+  }
+
+  try {
+    return await supabaseRest<CompetitionGroupRow>(
+      session,
+      "rpc/admin_unlock_group_settlement",
+      {
+        method: "POST",
+        body: JSON.stringify({ p_group_id: groupId }),
+      }
+    );
+  } catch (err) {
+    if (isMissingRpcError(err)) {
+      throw new Error(
+        "資料庫尚未部署 admin_unlock_group_settlement 函式，請先於 Supabase SQL Editor 執行最新的 supabase/migrations/0001_initial_schema.sql。"
+      );
+    }
+    throw err;
+  }
+}
+
+export async function deleteParticipant(
+  session: AdminSession,
+  groupId: string,
+  participantId: string
+): Promise<void> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到指定的比賽組別。");
+    if (group.status === "settled") {
+      throw new Error("組別已結算，請先「解除結算」後再刪除參賽隊伍。");
+    }
+
+    const removedSubmissionIds = new Set(
+      store.submissions
+        .filter((s) => s.group_id === groupId && s.participant_id === participantId)
+        .map((s) => s.id)
+    );
+    store.settlementResults = store.settlementResults.filter(
+      (r) => !(r.group_id === groupId && r.participant_id === participantId)
+    );
+    store.scoreItems = store.scoreItems.filter(
+      (si) => !removedSubmissionIds.has(si.submission_id)
+    );
+    store.submissions = store.submissions.filter(
+      (s) => !(s.group_id === groupId && s.participant_id === participantId)
+    );
+    store.participants = store.participants.filter(
+      (p) => !(p.group_id === groupId && p.id === participantId)
+    );
+
+    const remainingCount = store.participants.filter((p) => p.group_id === groupId).length;
+    const now = new Date().toISOString();
+    for (const judge of store.judges) {
+      if (judge.group_id !== groupId || judge.status === "revoked") continue;
+      const jSubCount = store.submissions.filter(
+        (s) => s.group_id === groupId && s.judge_id === judge.id
+      ).length;
+      if (remainingCount > 0 && jSubCount >= remainingCount) {
+        judge.status = "completed";
+        judge.completed_at = judge.completed_at ?? now;
+      } else if (jSubCount > 0 || judge.joined_at) {
+        judge.status = "active";
+        judge.completed_at = null;
+      } else {
+        judge.status = "pending";
+        judge.completed_at = null;
+      }
+    }
+
+    writeDemoStore(store);
+    return;
+  }
+
+  try {
+    await supabaseRest<void>(session, "rpc/admin_delete_participant", {
+      method: "POST",
+      body: JSON.stringify({
+        p_group_id: groupId,
+        p_participant_id: participantId,
+      }),
+    });
+  } catch (err) {
+    if (isMissingRpcError(err)) {
+      throw new Error(
+        "資料庫尚未部署 admin_delete_participant 函式，請先於 Supabase SQL Editor 執行最新的 supabase/migrations/0001_initial_schema.sql。"
+      );
+    }
+    throw err;
+  }
+}
+
+export async function resetJudgeProgress(
+  session: AdminSession,
+  groupId: string,
+  judgeId: string
+): Promise<void> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到指定的比賽組別。");
+    if (group.status === "settled") {
+      throw new Error("組別已結算，請先「解除結算」後再退回評審進度。");
+    }
+
+    const removedSubmissionIds = new Set(
+      store.submissions
+        .filter((s) => s.group_id === groupId && s.judge_id === judgeId)
+        .map((s) => s.id)
+    );
+    store.scoreItems = store.scoreItems.filter(
+      (si) => !removedSubmissionIds.has(si.submission_id)
+    );
+    store.submissions = store.submissions.filter(
+      (s) => !(s.group_id === groupId && s.judge_id === judgeId)
+    );
+
+    const judge = store.judges.find((j) => j.group_id === groupId && j.id === judgeId);
+    if (judge && judge.status !== "revoked") {
+      judge.status = "pending";
+      judge.joined_at = null;
+      judge.last_active_at = null;
+      judge.completed_at = null;
+    }
+
+    writeDemoStore(store);
+    return;
+  }
+
+  try {
+    await supabaseRest<void>(session, "rpc/admin_reset_judge_progress", {
+      method: "POST",
+      body: JSON.stringify({
+        p_group_id: groupId,
+        p_judge_id: judgeId,
+      }),
+    });
+  } catch (err) {
+    if (isMissingRpcError(err)) {
+      throw new Error(
+        "資料庫尚未部署 admin_reset_judge_progress 函式，請先於 Supabase SQL Editor 執行最新的 supabase/migrations/0001_initial_schema.sql。"
+      );
+    }
+    throw err;
+  }
 }
 
 export async function fetchWebhookUrlSetting(

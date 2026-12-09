@@ -1,12 +1,21 @@
 "use client";
 
 import React, { useRef, useState } from "react";
-import { Award, Plus, X, AlertTriangle, Clock, BookmarkPlus } from "lucide-react";
+import {
+  Award,
+  Plus,
+  X,
+  AlertTriangle,
+  Clock,
+  BookmarkPlus,
+  Trash2,
+} from "lucide-react";
 import type {
   AdminBonusItem,
   GroupStatus,
   ParticipantRow,
 } from "@/types/database";
+import { AdminConfirmModal } from "./AdminConfirmModal";
 
 interface ParticipantBonusPanelProps {
   groupStatus: GroupStatus;
@@ -21,6 +30,7 @@ interface ParticipantBonusPanelProps {
     participantId: string,
     isOvertime: boolean
   ) => Promise<void>;
+  onDeleteParticipant?: (participantId: string) => Promise<void>;
 }
 
 function createBonusId(): string {
@@ -37,6 +47,7 @@ export function ParticipantBonusPanel({
   onUpdateBonusPresets,
   onUpdateBonuses,
   onToggleOvertime,
+  onDeleteParticipant,
 }: ParticipantBonusPanelProps) {
   const isSettled = groupStatus === "settled";
 
@@ -48,6 +59,11 @@ export function ParticipantBonusPanel({
   >({});
   const [savingId, setSavingId] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  const [pendingDeleteParticipant, setPendingDeleteParticipant] =
+    useState<ParticipantRow | null>(null);
+  const [deletingParticipant, setDeletingParticipant] = useState(false);
+  const [deleteError, setDeleteError] = useState<string | null>(null);
 
   const pointsInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
 
@@ -351,23 +367,45 @@ export function ParticipantBonusPanel({
                     )}
                   </div>
 
-                  {/* 超時懲罰開關 */}
-                  <label
-                    className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-bold shrink-0 select-none transition ${
-                      p.is_overtime
-                        ? "bg-rose-600/25 border-rose-500 text-rose-200"
-                        : "bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500"
-                    } ${isSettled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={Boolean(p.is_overtime)}
-                      disabled={isSettled || busy}
-                      onChange={(e) => handleOvertimeChange(p, e.target.checked)}
-                      className="w-4 h-4 rounded accent-rose-500"
-                    />
-                    <span>超時懲罰（-5 分）</span>
-                  </label>
+                  {/* 超時懲罰開關與刪除隊伍按鈕 */}
+                  <div className="flex items-center gap-2 shrink-0">
+                    <label
+                      className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-bold shrink-0 select-none transition ${
+                        p.is_overtime
+                          ? "bg-rose-600/25 border-rose-500 text-rose-200"
+                          : "bg-slate-900 border-slate-700 text-slate-300 hover:border-slate-500"
+                      } ${isSettled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={Boolean(p.is_overtime)}
+                        disabled={isSettled || busy}
+                        onChange={(e) => handleOvertimeChange(p, e.target.checked)}
+                        className="w-4 h-4 rounded accent-rose-500"
+                      />
+                      <span>超時懲罰（-5 分）</span>
+                    </label>
+
+                    {onDeleteParticipant && (
+                      <button
+                        type="button"
+                        disabled={isSettled || busy}
+                        onClick={() => {
+                          setDeleteError(null);
+                          setPendingDeleteParticipant(p);
+                        }}
+                        aria-label={`刪除隊伍 ${p.participant_code}`}
+                        title={
+                          isSettled
+                            ? "組別已結算，請先解除結算再刪除隊伍"
+                            : "刪除參賽隊伍（棄賽）及其評分紀錄"
+                        }
+                        className="inline-flex items-center justify-center p-2 rounded-xl border border-rose-500/30 bg-rose-500/10 hover:bg-rose-500/25 text-rose-300 disabled:opacity-40 disabled:cursor-not-allowed transition"
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
                 </div>
 
                 {/* 點選已保存名稱 + 彈性輸入分數區 */}
@@ -453,6 +491,45 @@ export function ParticipantBonusPanel({
             );
           })}
         </div>
+      )}
+
+      {pendingDeleteParticipant && onDeleteParticipant && (
+        <AdminConfirmModal
+          open
+          variant="danger"
+          title="確認刪除參賽隊伍"
+          confirmLabel="確認刪除隊伍與評分"
+          busy={deletingParticipant}
+          error={deleteError}
+          description={
+            <>
+              確定要刪除參賽隊伍{" "}
+              <strong className="text-white">
+                {pendingDeleteParticipant.participant_code} —{" "}
+                {pendingDeleteParticipant.name_or_class}
+              </strong>
+              （{pendingDeleteParticipant.performance_item}）嗎？
+            </>
+          }
+          warningText="刪除後將一併移除該隊伍所有已提交的評分紀錄與明細，並自動重新計算各評審席次完成進度，此操作無法復原。"
+          onCancel={() =>
+            !deletingParticipant && setPendingDeleteParticipant(null)
+          }
+          onConfirm={async () => {
+            setDeletingParticipant(true);
+            setDeleteError(null);
+            try {
+              await onDeleteParticipant(pendingDeleteParticipant.id);
+              setPendingDeleteParticipant(null);
+            } catch (err) {
+              setDeleteError(
+                err instanceof Error ? err.message : "刪除參賽隊伍失敗。"
+              );
+            } finally {
+              setDeletingParticipant(false);
+            }
+          }}
+        />
       )}
     </section>
   );

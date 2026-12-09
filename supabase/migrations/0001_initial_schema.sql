@@ -285,6 +285,14 @@ DECLARE
   v_weight_sum numeric(8,2);
   v_criteria_count integer;
 BEGIN
+  IF current_setting('gradingsys.allow_admin_maintenance', true) = 'on' THEN
+    IF TG_OP = 'DELETE' THEN
+      RETURN OLD;
+    END IF;
+    NEW.updated_at := now();
+    RETURN NEW;
+  END IF;
+
   IF TG_OP = 'DELETE' THEN
     RAISE EXCEPTION 'Historical competition groups cannot be deleted (group_id: %)', OLD.id;
   END IF;
@@ -328,6 +336,10 @@ DECLARE
   v_group_id uuid;
   v_group_status text;
 BEGIN
+  IF current_setting('gradingsys.allow_admin_maintenance', true) = 'on' THEN
+    RETURN coalesce(NEW, OLD);
+  END IF;
+
   v_group_id := coalesce(NEW.group_id, OLD.group_id);
 
   SELECT cg.status INTO v_group_status
@@ -397,6 +409,10 @@ DECLARE
   v_group_id uuid;
   v_status text;
 BEGIN
+  IF current_setting('gradingsys.allow_admin_maintenance', true) = 'on' THEN
+    RETURN coalesce(NEW, OLD);
+  END IF;
+
   v_group_id := coalesce(NEW.group_id, OLD.group_id);
 
   SELECT cg.status INTO v_status
@@ -466,7 +482,8 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  IF current_setting('gradingsys.allow_judge_seat_cleanup', true) = 'on' THEN
+  IF current_setting('gradingsys.allow_judge_seat_cleanup', true) = 'on'
+     OR current_setting('gradingsys.allow_admin_maintenance', true) = 'on' THEN
     RETURN OLD;
   END IF;
   RAISE EXCEPTION 'Immutable record in table % cannot be updated or deleted', TG_TABLE_NAME;
@@ -816,6 +833,296 @@ BEGIN
   DELETE FROM public.group_judges gj
   WHERE gj.group_id = p_group_id
     AND gj.id = ANY(p_judge_ids);
+END;
+$$;
+
+-- 12.5 管理員刪除整個比賽組別（依外鍵順序清除所有子資料後刪除組別本身）
+CREATE OR REPLACE FUNCTION public.admin_delete_group(
+  p_group_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can delete competition groups';
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_admin_maintenance', 'on', true);
+
+  DELETE FROM public.settlement_results WHERE group_id = p_group_id;
+  DELETE FROM public.score_items WHERE group_id = p_group_id;
+  DELETE FROM public.score_submissions WHERE group_id = p_group_id;
+  DELETE FROM public.special_awards WHERE group_id = p_group_id;
+  DELETE FROM public.group_judges WHERE group_id = p_group_id;
+  DELETE FROM public.participants WHERE group_id = p_group_id;
+  DELETE FROM public.group_criteria WHERE group_id = p_group_id;
+  DELETE FROM public.competition_groups WHERE id = p_group_id;
+END;
+$$;
+
+-- 12.6 管理員清空組別測試評分（保留名單與標準，重設評審進度、行政加減分與超時，狀態重設為進行中）
+CREATE OR REPLACE FUNCTION public.admin_reset_group_scores(
+  p_group_id uuid
+)
+RETURNS public.competition_groups
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_group public.competition_groups%ROWTYPE;
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can reset group scores';
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_admin_maintenance', 'on', true);
+
+  DELETE FROM public.settlement_results WHERE group_id = p_group_id;
+  DELETE FROM public.score_items WHERE group_id = p_group_id;
+  DELETE FROM public.score_submissions WHERE group_id = p_group_id;
+
+  UPDATE public.group_judges gj
+  SET
+    status = 'pending',
+    joined_at = NULL,
+    last_active_at = NULL,
+    completed_at = NULL
+  WHERE gj.group_id = p_group_id
+    AND gj.status <> 'revoked';
+
+  UPDATE public.participants p
+  SET
+    admin_bonuses = '[]'::jsonb,
+    is_overtime = false
+  WHERE p.group_id = p_group_id;
+
+  UPDATE public.competition_groups cg
+  SET
+    status = 'active',
+    settled_at = NULL,
+    updated_at = now()
+  WHERE cg.id = p_group_id
+  RETURNING * INTO v_group;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Competition group (%) not found', p_group_id;
+  END IF;
+
+  RETURN v_group;
+END;
+$$;
+
+-- 12.7 管理員修改組別名稱
+CREATE OR REPLACE FUNCTION public.admin_rename_group(
+  p_group_id uuid,
+  p_group_name text
+)
+RETURNS public.competition_groups
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_trimmed text := btrim(coalesce(p_group_name, ''));
+  v_group public.competition_groups%ROWTYPE;
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can rename competition groups';
+  END IF;
+
+  IF char_length(v_trimmed) = 0 THEN
+    RAISE EXCEPTION 'Group name cannot be empty';
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_admin_maintenance', 'on', true);
+
+  UPDATE public.competition_groups cg
+  SET
+    group_name = v_trimmed,
+    updated_at = now()
+  WHERE cg.id = p_group_id
+  RETURNING * INTO v_group;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Competition group (%) not found', p_group_id;
+  END IF;
+
+  RETURN v_group;
+END;
+$$;
+
+-- 12.8 管理員解除已結算組別鎖定（恢復為進行中以便修正後重新結算）
+CREATE OR REPLACE FUNCTION public.admin_unlock_group_settlement(
+  p_group_id uuid
+)
+RETURNS public.competition_groups
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_group public.competition_groups%ROWTYPE;
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can unlock settled groups';
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_admin_maintenance', 'on', true);
+
+  DELETE FROM public.settlement_results WHERE group_id = p_group_id;
+
+  UPDATE public.competition_groups cg
+  SET
+    status = 'active',
+    settled_at = NULL,
+    updated_at = now()
+  WHERE cg.id = p_group_id
+  RETURNING * INTO v_group;
+
+  IF NOT FOUND THEN
+    RAISE EXCEPTION 'Competition group (%) not found', p_group_id;
+  END IF;
+
+  RETURN v_group;
+END;
+$$;
+
+-- 12.9 管理員刪除單一參賽隊伍及其關聯評分紀錄
+CREATE OR REPLACE FUNCTION public.admin_delete_participant(
+  p_group_id uuid,
+  p_participant_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_group_status text;
+  v_total_participants integer;
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can delete participants';
+  END IF;
+
+  SELECT cg.status INTO v_group_status
+    FROM public.competition_groups cg
+    WHERE cg.id = p_group_id;
+
+  IF v_group_status IS NULL THEN
+    RAISE EXCEPTION 'Competition group (%) not found', p_group_id;
+  END IF;
+
+  IF v_group_status = 'settled' THEN
+    RAISE EXCEPTION 'Group (%) is settled. Please unlock settlement before deleting participants', p_group_id;
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_admin_maintenance', 'on', true);
+
+  DELETE FROM public.settlement_results
+  WHERE group_id = p_group_id AND participant_id = p_participant_id;
+
+  DELETE FROM public.score_items si
+  WHERE si.group_id = p_group_id
+    AND si.submission_id IN (
+      SELECT ss.id
+      FROM public.score_submissions ss
+      WHERE ss.group_id = p_group_id
+        AND ss.participant_id = p_participant_id
+    );
+
+  DELETE FROM public.score_submissions
+  WHERE group_id = p_group_id AND participant_id = p_participant_id;
+
+  DELETE FROM public.participants
+  WHERE group_id = p_group_id AND id = p_participant_id;
+
+  SELECT count(*)::integer INTO v_total_participants
+    FROM public.participants p
+    WHERE p.group_id = p_group_id;
+
+  UPDATE public.group_judges gj
+  SET
+    status = CASE
+      WHEN v_total_participants > 0 AND (
+        SELECT count(*) FROM public.score_submissions ss
+        WHERE ss.group_id = p_group_id AND ss.judge_id = gj.id
+      ) >= v_total_participants THEN 'completed'
+      WHEN (
+        SELECT count(*) FROM public.score_submissions ss
+        WHERE ss.group_id = p_group_id AND ss.judge_id = gj.id
+      ) > 0 THEN 'active'
+      WHEN gj.joined_at IS NOT NULL THEN 'active'
+      ELSE 'pending'
+    END,
+    completed_at = CASE
+      WHEN v_total_participants > 0 AND (
+        SELECT count(*) FROM public.score_submissions ss
+        WHERE ss.group_id = p_group_id AND ss.judge_id = gj.id
+      ) >= v_total_participants THEN coalesce(gj.completed_at, now())
+      ELSE NULL
+    END
+  WHERE gj.group_id = p_group_id
+    AND gj.status <> 'revoked';
+END;
+$$;
+
+-- 12.10 管理員重設／退回單一評審評分進度
+CREATE OR REPLACE FUNCTION public.admin_reset_judge_progress(
+  p_group_id uuid,
+  p_judge_id uuid
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_group_status text;
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can reset judge progress';
+  END IF;
+
+  SELECT cg.status INTO v_group_status
+    FROM public.competition_groups cg
+    WHERE cg.id = p_group_id;
+
+  IF v_group_status IS NULL THEN
+    RAISE EXCEPTION 'Competition group (%) not found', p_group_id;
+  END IF;
+
+  IF v_group_status = 'settled' THEN
+    RAISE EXCEPTION 'Group (%) is settled. Please unlock settlement before resetting judge progress', p_group_id;
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_admin_maintenance', 'on', true);
+
+  DELETE FROM public.score_items si
+  WHERE si.group_id = p_group_id
+    AND si.submission_id IN (
+      SELECT ss.id
+      FROM public.score_submissions ss
+      WHERE ss.group_id = p_group_id
+        AND ss.judge_id = p_judge_id
+    );
+
+  DELETE FROM public.score_submissions
+  WHERE group_id = p_group_id AND judge_id = p_judge_id;
+
+  UPDATE public.group_judges gj
+  SET
+    status = 'pending',
+    joined_at = NULL,
+    last_active_at = NULL,
+    completed_at = NULL
+  WHERE gj.group_id = p_group_id
+    AND gj.id = p_judge_id
+    AND gj.status <> 'revoked';
 END;
 $$;
 

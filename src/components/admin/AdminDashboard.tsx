@@ -12,17 +12,24 @@ import {
   addSpecialAward,
   clearAdminSession,
   createGroupFromCsv,
+  deleteCompetitionGroup,
+  deleteParticipant,
   dispatchAnonymousJudges,
   fetchAllGroups,
   fetchGroupBundle,
+  fetchGroupRecordSummaries,
   fetchWebhookUrlSetting,
   loadAdminSession,
   persistSettlementResults,
   removeSpecialAward,
+  renameCompetitionGroup,
+  resetGroupScores,
+  resetJudgeProgress,
   saveGroupCriteria,
   saveWebhookUrlSetting,
   simulateDemoJudgeSubmission,
   subscribeToGroupRealtime,
+  unlockGroupSettlement,
   updateGroupBonusPresets,
   updateGroupStatus,
   updateParticipantBonuses,
@@ -30,10 +37,12 @@ import {
   type AdminSession,
   type CsvParticipantInput,
   type GroupBundle,
+  type GroupRecordSummary,
   type RealtimeStatus,
 } from "./supabaseAdminClient";
 import { AdminLoginGate } from "./AdminLoginGate";
 import { GroupSwitcherBar } from "./GroupSwitcherBar";
+import { GroupRecordsPanel } from "./GroupRecordsPanel";
 import { CsvImportModal } from "./CsvImportModal";
 import { CriteriaConfigPanel } from "./CriteriaConfigPanel";
 import { JudgeDispatchPanel } from "./JudgeDispatchPanel";
@@ -45,6 +54,8 @@ export function AdminDashboard() {
   const [hydrated, setHydrated] = useState(false);
 
   const [groups, setGroups] = useState<CompetitionGroupRow[]>([]);
+  const [groupSummaries, setGroupSummaries] = useState<GroupRecordSummary[]>([]);
+  const [loadingSummaries, setLoadingSummaries] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [bundle, setBundle] = useState<GroupBundle | null>(null);
   const [loadingBundle, setLoadingBundle] = useState(false);
@@ -60,12 +71,30 @@ export function AdminDashboard() {
     setHydrated(true);
   }, []);
 
+  const loadGroupSummaries = useCallback(async (activeSession: AdminSession) => {
+    setLoadingSummaries(true);
+    try {
+      const summaries = await fetchGroupRecordSummaries(activeSession);
+      setGroupSummaries(summaries);
+    } catch {
+      // Non-blocking: groups list error is handled by loadGroupsAndSelect
+    } finally {
+      setLoadingSummaries(false);
+    }
+  }, []);
+
   const loadGroupsAndSelect = useCallback(
     async (activeSession: AdminSession, preferredGroupId?: string) => {
       setGlobalError(null);
       try {
-        const list = await fetchAllGroups(activeSession);
+        const [list, summaries] = await Promise.all([
+          fetchAllGroups(activeSession),
+          fetchGroupRecordSummaries(activeSession).catch(() => null),
+        ]);
         setGroups(list);
+        if (summaries) {
+          setGroupSummaries(summaries);
+        }
         setSelectedGroupId((prev) => {
           if (preferredGroupId && list.some((g) => g.id === preferredGroupId)) {
             return preferredGroupId;
@@ -118,6 +147,7 @@ export function AdminDashboard() {
       () => {
         void loadBundle(session, selectedGroupId);
         void fetchAllGroups(session).then(setGroups).catch(() => {});
+        void loadGroupSummaries(session);
       },
       setRealtimeStatus
     );
@@ -125,12 +155,13 @@ export function AdminDashboard() {
     return () => {
       unsubscribe();
     };
-  }, [session, selectedGroupId, loadBundle]);
+  }, [session, selectedGroupId, loadBundle, loadGroupSummaries]);
 
   const handleLogout = () => {
     clearAdminSession();
     setSession(null);
     setGroups([]);
+    setGroupSummaries([]);
     setSelectedGroupId(null);
     setBundle(null);
   };
@@ -192,7 +223,10 @@ export function AdminDashboard() {
       count,
       confirmDeleteScored
     );
-    await loadBundle(session, selectedGroupId);
+    await Promise.all([
+      loadBundle(session, selectedGroupId),
+      loadGroupSummaries(session),
+    ]);
   };
 
   const handleUpdateBonusPresets = async (presets: string[]) => {
@@ -216,7 +250,72 @@ export function AdminDashboard() {
   ) => {
     if (!session || !selectedGroupId) return;
     await simulateDemoJudgeSubmission(selectedGroupId, judgeId, participantId);
-    await loadBundle(session, selectedGroupId);
+    await Promise.all([
+      loadBundle(session, selectedGroupId),
+      loadGroupSummaries(session),
+    ]);
+  };
+
+  const handleDeleteGroup = async (groupId: string) => {
+    if (!session) return;
+    await deleteCompetitionGroup(session, groupId);
+    const nextList = await fetchAllGroups(session);
+    setGroups(nextList);
+    await loadGroupSummaries(session);
+
+    if (groupId === selectedGroupId) {
+      const nextGroup =
+        nextList.find((g) => g.status === "active") ?? nextList[0] ?? null;
+      setSelectedGroupId(nextGroup?.id ?? null);
+      if (!nextGroup) {
+        setBundle(null);
+      }
+    }
+  };
+
+  const handleResetGroupScores = async (groupId: string) => {
+    if (!session) return;
+    await resetGroupScores(session, groupId);
+    await loadGroupsAndSelect(session, selectedGroupId ?? groupId);
+    if (groupId === selectedGroupId) {
+      await loadBundle(session, groupId);
+    }
+  };
+
+  const handleRenameGroup = async (groupId: string, newName: string) => {
+    if (!session) return;
+    await renameCompetitionGroup(session, groupId, newName);
+    await loadGroupsAndSelect(session, selectedGroupId ?? groupId);
+    if (groupId === selectedGroupId) {
+      await loadBundle(session, groupId);
+    }
+  };
+
+  const handleUnlockSettlement = async (groupId: string) => {
+    if (!session) return;
+    await unlockGroupSettlement(session, groupId);
+    await loadGroupsAndSelect(session, selectedGroupId ?? groupId);
+    if (groupId === selectedGroupId) {
+      await loadBundle(session, groupId);
+    }
+  };
+
+  const handleDeleteParticipant = async (participantId: string) => {
+    if (!session || !selectedGroupId) return;
+    await deleteParticipant(session, selectedGroupId, participantId);
+    await Promise.all([
+      loadBundle(session, selectedGroupId),
+      loadGroupSummaries(session),
+    ]);
+  };
+
+  const handleResetJudgeProgress = async (judgeId: string) => {
+    if (!session || !selectedGroupId) return;
+    await resetJudgeProgress(session, selectedGroupId, judgeId);
+    await Promise.all([
+      loadBundle(session, selectedGroupId),
+      loadGroupSummaries(session),
+    ]);
   };
 
   const handleUpdateParticipantBonuses = async (
@@ -275,6 +374,18 @@ export function AdminDashboard() {
           </div>
         )}
 
+        <GroupRecordsPanel
+          summaries={groupSummaries}
+          selectedGroupId={selectedGroupId}
+          loading={loadingSummaries}
+          onRefresh={() => loadGroupsAndSelect(session, selectedGroupId ?? undefined)}
+          onSelectGroup={setSelectedGroupId}
+          onDeleteGroup={handleDeleteGroup}
+          onResetGroupScores={handleResetGroupScores}
+          onRenameGroup={handleRenameGroup}
+          onUnlockSettlement={handleUnlockSettlement}
+        />
+
         {groups.length === 0 ? (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center space-y-4">
             <FolderOpen className="w-12 h-12 text-slate-600 mx-auto" />
@@ -327,6 +438,7 @@ export function AdminDashboard() {
               onUpdateBonusPresets={handleUpdateBonusPresets}
               onUpdateBonuses={handleUpdateParticipantBonuses}
               onToggleOvertime={handleToggleParticipantOvertime}
+              onDeleteParticipant={handleDeleteParticipant}
             />
 
             <MonitoringAndSettlePanel
@@ -339,11 +451,17 @@ export function AdminDashboard() {
               submissions={bundle.submissions}
               scoreItems={bundle.scoreItems}
               settlementResults={bundle.settlementResults}
-              onRefresh={() => loadBundle(session, bundle.group.id)}
+              onRefresh={async () => {
+                await Promise.all([
+                  loadBundle(session, bundle.group.id),
+                  loadGroupSummaries(session),
+                ]);
+              }}
               onPersistSettlement={handlePersistSettlement}
               onLoadWebhookUrl={() => fetchWebhookUrlSetting(session)}
               onSaveWebhookUrl={(url) => saveWebhookUrlSetting(session, url)}
               onSimulateScore={handleSimulateScore}
+              onResetJudgeProgress={handleResetJudgeProgress}
             />
           </>
         ) : null}

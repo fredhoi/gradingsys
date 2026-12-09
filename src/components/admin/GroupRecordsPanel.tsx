@@ -1,0 +1,448 @@
+"use client";
+
+import React, { useState } from "react";
+import {
+  CheckCircle2,
+  ChevronDown,
+  ChevronUp,
+  Clock,
+  FolderKanban,
+  Lock,
+  Pencil,
+  PlayCircle,
+  RefreshCw,
+  RotateCcw,
+  Trash2,
+  Unlock,
+  Users,
+} from "lucide-react";
+import type { GroupStatus } from "@/types/database";
+import type { GroupRecordSummary } from "./supabaseAdminClient";
+import { AdminConfirmModal } from "./AdminConfirmModal";
+
+interface GroupRecordsPanelProps {
+  summaries: GroupRecordSummary[];
+  selectedGroupId: string | null;
+  loading?: boolean;
+  onRefresh: () => Promise<void>;
+  onSelectGroup: (groupId: string) => void;
+  onDeleteGroup: (groupId: string) => Promise<void>;
+  onResetGroupScores: (groupId: string) => Promise<void>;
+  onRenameGroup: (groupId: string, newName: string) => Promise<void>;
+  onUnlockSettlement: (groupId: string) => Promise<void>;
+}
+
+type PendingModalAction =
+  | { type: "delete"; summary: GroupRecordSummary }
+  | { type: "reset"; summary: GroupRecordSummary }
+  | { type: "unlock"; summary: GroupRecordSummary }
+  | { type: "rename"; summary: GroupRecordSummary; nameInput: string };
+
+const STATUS_BADGE: Record<
+  GroupStatus,
+  { label: string; className: string; icon: React.ReactNode }
+> = {
+  draft: {
+    label: "準備中",
+    className: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    icon: <Clock className="w-3 h-3" />,
+  },
+  active: {
+    label: "進行中",
+    className: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    icon: <PlayCircle className="w-3 h-3" />,
+  },
+  settled: {
+    label: "已結算",
+    className: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+    icon: <Lock className="w-3 h-3" />,
+  },
+};
+
+function formatDateTime(iso: string): string {
+  try {
+    return new Date(iso).toLocaleString("zh-TW", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  } catch {
+    return iso;
+  }
+}
+
+export function GroupRecordsPanel({
+  summaries,
+  selectedGroupId,
+  loading = false,
+  onRefresh,
+  onSelectGroup,
+  onDeleteGroup,
+  onResetGroupScores,
+  onRenameGroup,
+  onUnlockSettlement,
+}: GroupRecordsPanelProps) {
+  const [collapsed, setCollapsed] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [pendingAction, setPendingAction] =
+    useState<PendingModalAction | null>(null);
+  const [actionBusy, setActionBusy] = useState(false);
+  const [actionError, setActionError] = useState<string | null>(null);
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleConfirmAction = async () => {
+    if (!pendingAction) return;
+    setActionBusy(true);
+    setActionError(null);
+    try {
+      if (pendingAction.type === "delete") {
+        await onDeleteGroup(pendingAction.summary.group.id);
+      } else if (pendingAction.type === "reset") {
+        await onResetGroupScores(pendingAction.summary.group.id);
+      } else if (pendingAction.type === "unlock") {
+        await onUnlockSettlement(pendingAction.summary.group.id);
+      } else if (pendingAction.type === "rename") {
+        await onRenameGroup(
+          pendingAction.summary.group.id,
+          pendingAction.nameInput
+        );
+      }
+      setPendingAction(null);
+    } catch (err) {
+      setActionError(err instanceof Error ? err.message : "操作失敗，請稍後再試。");
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const openModal = (action: PendingModalAction) => {
+    setActionError(null);
+    setPendingAction(action);
+  };
+
+  return (
+    <section className="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden">
+      <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 bg-slate-900/90">
+        <div className="flex items-center gap-2.5">
+          <FolderKanban className="w-5 h-5 text-indigo-400" />
+          <div>
+            <div className="flex items-center gap-2">
+              <h2 className="text-base font-bold text-white">組別紀錄管理</h2>
+              <span className="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[11px] font-semibold text-slate-300">
+                共 {summaries.length} 個組別
+              </span>
+            </div>
+            <p className="text-xs text-slate-400">
+              總覽所有比賽組別進度、切換操作組別、編輯名稱、解除結算、清空測試評分或刪除組別
+            </p>
+          </div>
+        </div>
+
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            disabled={refreshing || loading}
+            onClick={handleRefresh}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-xs font-semibold text-slate-200 transition"
+          >
+            <RefreshCw
+              className={`w-3.5 h-3.5 ${refreshing || loading ? "animate-spin" : ""}`}
+            />
+            更新總覽
+          </button>
+          <button
+            type="button"
+            onClick={() => setCollapsed((prev) => !prev)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300 transition"
+          >
+            {collapsed ? (
+              <>
+                <ChevronDown className="w-3.5 h-3.5" />
+                展開列表
+              </>
+            ) : (
+              <>
+                <ChevronUp className="w-3.5 h-3.5" />
+                收合
+              </>
+            )}
+          </button>
+        </div>
+      </div>
+
+      {!collapsed && (
+        <div className="p-4 sm:p-5">
+          {summaries.length === 0 ? (
+            <div className="p-6 text-center rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+              目前資料庫尚無任何組別紀錄。
+            </div>
+          ) : (
+            <div className="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-slate-900 text-slate-300 border-b border-slate-800">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">組別名稱</th>
+                    <th className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                      建立時間
+                    </th>
+                    <th className="px-3.5 py-3 font-semibold text-center whitespace-nowrap">
+                      參賽隊伍
+                    </th>
+                    <th className="px-3.5 py-3 font-semibold text-center whitespace-nowrap">
+                      評審席次
+                    </th>
+                    <th className="px-3.5 py-3 font-semibold text-center whitespace-nowrap">
+                      已完成評分人數
+                    </th>
+                    <th className="px-3.5 py-3 font-semibold text-center whitespace-nowrap">
+                      狀態
+                    </th>
+                    <th className="px-4 py-3 font-semibold text-right whitespace-nowrap">
+                      組別管理操作
+                    </th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-800/80">
+                  {summaries.map((item) => {
+                    const { group } = item;
+                    const isSelected = group.id === selectedGroupId;
+                    const badge = STATUS_BADGE[group.status];
+
+                    return (
+                      <tr
+                        key={group.id}
+                        onClick={() => onSelectGroup(group.id)}
+                        className={`cursor-pointer transition ${
+                          isSelected
+                            ? "bg-indigo-950/35 hover:bg-indigo-950/45"
+                            : "hover:bg-slate-900/60"
+                        }`}
+                      >
+                        <td className="px-4 py-3">
+                          <div className="flex items-center gap-2">
+                            <span className="font-bold text-sm text-white">
+                              {group.group_name}
+                            </span>
+                            {isSelected && (
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/40 text-indigo-300 text-[10px] font-bold">
+                                <CheckCircle2 className="w-3 h-3" />
+                                目前操作
+                              </span>
+                            )}
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-3 text-slate-400 font-mono whitespace-nowrap">
+                          {formatDateTime(group.created_at)}
+                        </td>
+                        <td className="px-3.5 py-3 text-center font-mono font-semibold text-slate-200 whitespace-nowrap">
+                          {item.participantCount} 隊
+                        </td>
+                        <td className="px-3.5 py-3 text-center font-mono font-semibold text-slate-200 whitespace-nowrap">
+                          {item.judgeSeatCount} 位
+                        </td>
+                        <td className="px-3.5 py-3 text-center whitespace-nowrap">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-slate-900 border border-slate-800 font-mono text-slate-200">
+                            <Users className="w-3 h-3 text-emerald-400" />
+                            {item.completedJudgeCount} / {item.judgeSeatCount} 位
+                          </span>
+                        </td>
+                        <td className="px-3.5 py-3 text-center whitespace-nowrap">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-bold ${badge.className}`}
+                          >
+                            {badge.icon}
+                            {badge.label}
+                          </span>
+                        </td>
+                        <td
+                          className="px-4 py-3 text-right whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                            {!isSelected && (
+                              <button
+                                type="button"
+                                onClick={() => onSelectGroup(group.id)}
+                                className="px-2.5 py-1.5 rounded-lg bg-indigo-600/20 hover:bg-indigo-600/40 border border-indigo-500/30 text-indigo-200 text-[11px] font-semibold transition"
+                              >
+                                切換檢視
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openModal({
+                                  type: "rename",
+                                  summary: item,
+                                  nameInput: group.group_name,
+                                })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 text-[11px] font-semibold transition"
+                              title="編輯組別名稱"
+                            >
+                              <Pencil className="w-3 h-3" />
+                              改名
+                            </button>
+
+                            {group.status === "settled" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openModal({ type: "unlock", summary: item })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500/15 hover:bg-indigo-500/30 border border-indigo-500/30 text-indigo-200 text-[11px] font-semibold transition"
+                                title="解除結算狀態並恢復評分"
+                              >
+                                <Unlock className="w-3 h-3" />
+                                解除結算（恢復評分）
+                              </button>
+                            )}
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openModal({ type: "reset", summary: item })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/30 text-amber-200 text-[11px] font-semibold transition"
+                              title="保留名單與標準，清空所有評分紀錄"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              清空評分紀錄
+                            </button>
+
+                            <button
+                              type="button"
+                              onClick={() =>
+                                openModal({ type: "delete", summary: item })
+                              }
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-rose-500/15 hover:bg-rose-500/30 border border-rose-500/30 text-rose-200 text-[11px] font-semibold transition"
+                              title="永久刪除整個組別與所有關聯紀錄"
+                            >
+                              <Trash2 className="w-3 h-3" />
+                              刪除組別
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* 二次確認防呆視窗 */}
+      {pendingAction?.type === "delete" && (
+        <AdminConfirmModal
+          open
+          variant="danger"
+          title="確認刪除整個組別"
+          confirmLabel="確認永久刪除組別"
+          busy={actionBusy}
+          error={actionError}
+          description={
+            <>
+              確定要永久刪除組別{" "}
+              <strong className="text-white">
+                「{pendingAction.summary.group.group_name}」
+              </strong>{" "}
+              嗎？
+            </>
+          }
+          warningText={`此操作將依序清除該組別的所有結算榜單、評分明細、已鎖定評分（${pendingAction.summary.submittedScoreCount} 筆）、評審席次（${pendingAction.summary.judgeSeatCount} 位）、參賽隊伍（${pendingAction.summary.participantCount} 隊）與評分項目標準，最後刪除組別本身，刪除後無法復原。`}
+          onCancel={() => !actionBusy && setPendingAction(null)}
+          onConfirm={handleConfirmAction}
+        />
+      )}
+
+      {pendingAction?.type === "reset" && (
+        <AdminConfirmModal
+          open
+          variant="warning"
+          title="確認清空測試評分紀錄"
+          confirmLabel="確認清空評分並重設為進行中"
+          busy={actionBusy}
+          error={actionError}
+          description={
+            <>
+              確定要清空組別{" "}
+              <strong className="text-white">
+                「{pendingAction.summary.group.group_name}」
+              </strong>{" "}
+              的所有評分紀錄嗎？
+            </>
+          }
+          warningText="系統將保留所有參賽隊伍名單與統一評分標準，並刪除所有評分提交紀錄、重設所有評審進度為「未送出」、清空各隊伍行政加減分（[]）與超時標記（false）、移除舊結算榜單，並將組別狀態重設為「進行中」。"
+          onCancel={() => !actionBusy && setPendingAction(null)}
+          onConfirm={handleConfirmAction}
+        />
+      )}
+
+      {pendingAction?.type === "unlock" && (
+        <AdminConfirmModal
+          open
+          variant="primary"
+          title="確認解除結算（恢復評分）"
+          confirmLabel="確認解除結算"
+          busy={actionBusy}
+          error={actionError}
+          description={
+            <>
+              確定要解除組別{" "}
+              <strong className="text-white">
+                「{pendingAction.summary.group.group_name}」
+              </strong>{" "}
+              的結算鎖定嗎？
+            </>
+          }
+          warningText="解除結算後，組別狀態將恢復為「進行中」，並清除已產生的結算榜單快照以便修正名單、行政加減分或退回評審重評；修正完成後可再次執行結算。"
+          onCancel={() => !actionBusy && setPendingAction(null)}
+          onConfirm={handleConfirmAction}
+        />
+      )}
+
+      {pendingAction?.type === "rename" && (
+        <AdminConfirmModal
+          open
+          variant="primary"
+          title="編輯組別名稱"
+          confirmLabel="確認儲存新名稱"
+          busy={actionBusy}
+          error={actionError}
+          description={
+            <>
+              請輸入組別{" "}
+              <strong className="text-white">
+                「{pendingAction.summary.group.group_name}」
+              </strong>{" "}
+              的新名稱並確認儲存：
+            </>
+          }
+          inputLabel="新組別名稱"
+          inputValue={pendingAction.nameInput}
+          inputPlaceholder="請輸入組別名稱"
+          onInputChange={(val) =>
+            setPendingAction((prev) =>
+              prev && prev.type === "rename" ? { ...prev, nameInput: val } : prev
+            )
+          }
+          onCancel={() => !actionBusy && setPendingAction(null)}
+          onConfirm={handleConfirmAction}
+        />
+      )}
+    </section>
+  );
+}

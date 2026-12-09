@@ -13,7 +13,9 @@ import {
   Sparkles,
   AlertCircle,
   Sheet,
+  RotateCcw,
 } from "lucide-react";
+import { AdminConfirmModal } from "./AdminConfirmModal";
 import {
   settleGroup,
   type GroupSettlementResult,
@@ -53,6 +55,7 @@ interface MonitoringAndSettlePanelProps {
   onLoadWebhookUrl?: () => Promise<string>;
   onSaveWebhookUrl?: (url: string) => Promise<void>;
   onSimulateScore?: (judgeId: string, participantId: string) => Promise<void>;
+  onResetJudgeProgress?: (judgeId: string) => Promise<void>;
 }
 
 export function MonitoringAndSettlePanel({
@@ -70,11 +73,17 @@ export function MonitoringAndSettlePanel({
   onLoadWebhookUrl,
   onSaveWebhookUrl,
   onSimulateScore,
+  onResetJudgeProgress,
 }: MonitoringAndSettlePanelProps) {
   const [autoSettle, setAutoSettle] = useState(false);
   const [settling, setSettling] = useState(false);
   const [settleError, setSettleError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
+
+  const [pendingResetJudge, setPendingResetJudge] =
+    useState<GroupJudgeRow | null>(null);
+  const [resettingJudge, setResettingJudge] = useState(false);
+  const [resetJudgeError, setResetJudgeError] = useState<string | null>(null);
 
   const [webhookUrl, setWebhookUrl] = useState("");
   const [webhookStatus, setWebhookStatus] = useState<{
@@ -369,14 +378,42 @@ export function MonitoringAndSettlePanel({
                   <th className="px-3.5 py-2.5 sticky left-0 bg-slate-900 z-10 min-w-[180px]">
                     參賽者
                   </th>
-                  {activeJudges.map((j) => (
-                    <th
-                      key={j.id}
-                      className="px-3 py-2.5 text-center font-mono min-w-[105px]"
-                    >
-                      {j.judge_code}
-                    </th>
-                  ))}
+                  {activeJudges.map((j) => {
+                    const judgeScoredCount = submissions.filter(
+                      (s) => s.judge_id === j.id
+                    ).length;
+                    const isSettled = group.status === "settled";
+                    return (
+                      <th
+                        key={j.id}
+                        className="px-3 py-2.5 text-center font-mono min-w-[120px] align-top"
+                      >
+                        <div className="flex flex-col items-center gap-1.5">
+                          <span>{j.judge_code}</span>
+                          {onResetJudgeProgress &&
+                            (judgeScoredCount > 0 || j.status === "completed") && (
+                              <button
+                                type="button"
+                                disabled={isSettled}
+                                onClick={() => {
+                                  setResetJudgeError(null);
+                                  setPendingResetJudge(j);
+                                }}
+                                title={
+                                  isSettled
+                                    ? "組別已結算，請先於組別紀錄管理解除結算"
+                                    : `刪除 ${j.judge_code} 於此組別的評分並退回重評`
+                                }
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-[10px] font-sans font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
+                              >
+                                <RotateCcw className="w-2.5 h-2.5" />
+                                重設／退回重評
+                              </button>
+                            )}
+                        </div>
+                      </th>
+                    );
+                  })}
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -636,6 +673,46 @@ export function MonitoringAndSettlePanel({
           </div>
         )}
       </section>
+
+      {pendingResetJudge && onResetJudgeProgress && (
+        <AdminConfirmModal
+          open
+          variant="warning"
+          title="確認重設單一評審進度"
+          confirmLabel="確認退回重評"
+          busy={resettingJudge}
+          error={resetJudgeError}
+          description={
+            <>
+              確定要重設評審{" "}
+              <strong className="text-white font-mono">
+                {pendingResetJudge.judge_code}
+              </strong>{" "}
+              在組別{" "}
+              <strong className="text-white">
+                「{group.group_name}」
+              </strong>{" "}
+              的評分進度嗎？
+            </>
+          }
+          warningText="系統將刪除該評審於此組別的所有已鎖定評分紀錄（score_submissions）與明細，並將進度狀態重設為未送出。該評審重新整理網頁後即可重新進行評分。"
+          onCancel={() => !resettingJudge && setPendingResetJudge(null)}
+          onConfirm={async () => {
+            setResettingJudge(true);
+            setResetJudgeError(null);
+            try {
+              await onResetJudgeProgress(pendingResetJudge.id);
+              setPendingResetJudge(null);
+            } catch (err) {
+              setResetJudgeError(
+                err instanceof Error ? err.message : "重設評審進度失敗。"
+              );
+            } finally {
+              setResettingJudge(false);
+            }
+          }}
+        />
+      )}
     </div>
   );
 }
