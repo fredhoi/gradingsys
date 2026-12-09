@@ -133,6 +133,7 @@ const DEMO_GROUPS: CompetitionGroupRow[] = [
     id: "demo-group-vocal",
     group_name: "歌唱組",
     status: "active",
+    sort_order: 1,
     settled_at: null,
     created_at: "2026-12-07T08:00:00.000Z",
     updated_at: "2026-12-07T08:00:00.000Z",
@@ -141,6 +142,7 @@ const DEMO_GROUPS: CompetitionGroupRow[] = [
     id: "demo-group-dance",
     group_name: "舞蹈組",
     status: "active",
+    sort_order: 2,
     settled_at: null,
     created_at: "2026-12-07T08:30:00.000Z",
     updated_at: "2026-12-07T08:30:00.000Z",
@@ -149,6 +151,7 @@ const DEMO_GROUPS: CompetitionGroupRow[] = [
     id: "demo-group-drama",
     group_name: "戲劇組",
     status: "settled",
+    sort_order: 3,
     settled_at: "2026-12-07T11:00:00.000Z",
     created_at: "2026-12-07T07:00:00.000Z",
     updated_at: "2026-12-07T11:00:00.000Z",
@@ -444,22 +447,40 @@ async function resolveJudgeSeat(
   return matched;
 }
 
+function sortGroupsByOrder(
+  groups: CompetitionGroupRow[]
+): CompetitionGroupRow[] {
+  return [...groups]
+    .map((g) => ({ ...g, sort_order: Number(g.sort_order ?? 0) }))
+    .sort((a, b) => {
+      const orderDiff = a.sort_order - b.sort_order;
+      if (orderDiff !== 0) return orderDiff;
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    });
+}
+
 export async function fetchCompetitionGroups(
   _judgeCode?: string
 ): Promise<CompetitionGroupRow[]> {
   if (!isSupabaseConfigured()) {
     const shared = readSharedDemoStore();
     if (shared) {
-      return [...shared.groups].sort(
-        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-      );
+      return sortGroupsByOrder(shared.groups);
     }
-    return DEMO_GROUPS;
+    return sortGroupsByOrder(DEMO_GROUPS);
   }
 
-  return supabaseRestRequest<CompetitionGroupRow[]>(
-    "competition_groups?select=*&order=created_at.desc"
-  );
+  try {
+    const rows = await supabaseRestRequest<CompetitionGroupRow[]>(
+      "competition_groups?select=*&order=sort_order.asc,created_at.asc"
+    );
+    return sortGroupsByOrder(rows);
+  } catch {
+    const rows = await supabaseRestRequest<CompetitionGroupRow[]>(
+      "competition_groups?select=*&order=created_at.asc"
+    );
+    return sortGroupsByOrder(rows);
+  }
 }
 
 export async function fetchLatestGroupStatus(
@@ -524,7 +545,7 @@ export function subscribeToJudgeGroupsRealtime(
   let ws: WebSocket | null = null;
   let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
   let refCounter = 1;
-  const fallbackPollTimer = setInterval(onGroupsChange, 10000);
+  const fallbackPollTimer = setInterval(onGroupsChange, 5000);
 
   try {
     ws = new WebSocket(wsUrl);

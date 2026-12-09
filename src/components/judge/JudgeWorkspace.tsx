@@ -12,6 +12,8 @@ import {
   Sparkles,
   Users,
   AlertTriangle,
+  Radio,
+  ListOrdered,
 } from "lucide-react";
 import type { CompetitionGroupRow } from "@/types/database";
 import {
@@ -47,6 +49,7 @@ export function JudgeWorkspace() {
   const [hydrated, setHydrated] = useState(false);
 
   const [groups, setGroups] = useState<CompetitionGroupRow[]>([]);
+  const [groupsInitialized, setGroupsInitialized] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string>("");
   const [bundle, setBundle] = useState<JudgeGroupBundle | null>(null);
   const [loadingGroups, setLoadingGroups] = useState(false);
@@ -85,25 +88,31 @@ export function JudgeWorkspace() {
       if (!options?.silent) {
         setLoadingGroups(true);
       }
-      setErrorMsg(null);
+      if (!options?.silent) {
+        setErrorMsg(null);
+      }
       try {
         const list = await fetchCompetitionGroups(code);
         setGroups(list);
+        setGroupsInitialized(true);
 
+        const openList = list.filter((g) => g.status === "active");
         setSelectedGroupId((prev) => {
-          if (prev && list.some((g) => g.id === prev)) return prev;
+          if (openList.length === 0) return "";
+          if (openList.length === 1) return openList[0].id;
+          if (prev && openList.some((g) => g.id === prev)) return prev;
           if (queryGroup) {
-            const matched = list.find(
+            const matched = openList.find(
               (g) =>
                 g.id === queryGroup ||
                 g.group_name.toLowerCase() === queryGroup.toLowerCase()
             );
             if (matched) return matched.id;
           }
-          const firstActive = list.find((g) => g.status === "active");
-          return firstActive?.id ?? list[0]?.id ?? "";
+          return openList[0].id;
         });
       } catch (err) {
+        setGroupsInitialized(true);
         if (!options?.silent) {
           setErrorMsg(
             err instanceof Error ? err.message : "無法載入比賽組別，請稍後再試。"
@@ -131,10 +140,29 @@ export function JudgeWorkspace() {
     };
   }, [hydrated, judgeCode, loadGroups]);
 
-  const selectedGroup = useMemo(
-    () => groups.find((g) => g.id === selectedGroupId) ?? null,
-    [groups, selectedGroupId]
+  const orderedGroups = useMemo(() => {
+    return [...groups].sort((a, b) => {
+      const orderDiff = Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0);
+      if (orderDiff !== 0) return orderDiff;
+      return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+    });
+  }, [groups]);
+
+  const openGroups = useMemo(
+    () => orderedGroups.filter((g) => g.status === "active"),
+    [orderedGroups]
   );
+
+  const groupOrderMap = useMemo(
+    () => new Map(orderedGroups.map((g, idx) => [g.id, idx + 1])),
+    [orderedGroups]
+  );
+
+  const selectedGroup = useMemo(() => {
+    if (openGroups.length === 0) return null;
+    if (openGroups.length === 1) return openGroups[0];
+    return openGroups.find((g) => g.id === selectedGroupId) ?? openGroups[0];
+  }, [openGroups, selectedGroupId]);
 
   const loadBundle = useCallback(
     async (group: CompetitionGroupRow, code: string) => {
@@ -156,35 +184,35 @@ export function JudgeWorkspace() {
     []
   );
 
+  const activeGroupId = selectedGroup?.id ?? "";
+
   useEffect(() => {
+    setSelectedParticipantId(null);
     if (!selectedGroup || !judgeCode) {
       setBundle(null);
       return;
     }
 
-    if (selectedGroup.status === "draft") {
-      setSelectedParticipantId(null);
-      setBundle(null);
-      setErrorMsg(null);
-      return;
-    }
-
     void loadBundle(selectedGroup, judgeCode);
-  }, [selectedGroup, judgeCode, loadBundle]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeGroupId, judgeCode, loadBundle]);
 
   const handleEnterJudge = (code: string) => {
     const trimmed = code.trim();
     setJudgeCode(trimmed);
     window.localStorage.setItem(JUDGE_CODE_STORAGE_KEY, trimmed);
     setSelectedParticipantId(null);
+    setGroupsInitialized(false);
   };
 
   const handleSwitchJudge = () => {
     window.localStorage.removeItem(JUDGE_CODE_STORAGE_KEY);
     setJudgeCode("");
     setSelectedParticipantId(null);
+    setSelectedGroupId("");
     setBundle(null);
     setGroups([]);
+    setGroupsInitialized(false);
   };
 
   const handleLockedSubmission = (submission: LockedSubmissionView) => {
@@ -252,13 +280,171 @@ export function JudgeWorkspace() {
     return <JudgeEntryGate onEnter={handleEnterJudge} />;
   }
 
-  // If a participant is selected and group is not draft, render the ScoringForm with sticky anti-error banner
-  if (
-    selectedParticipant &&
-    bundle &&
-    selectedGroup &&
-    selectedGroup.status !== "draft"
-  ) {
+  if (!groupsInitialized && loadingGroups) {
+    return (
+      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-200 text-sm font-medium">
+        <RefreshCw className="w-6 h-6 animate-spin text-amber-400" />
+        <span>正在同步賽程與開放組別狀態...</span>
+      </div>
+    );
+  }
+
+  // --------------------------------------------------------------------------
+  // 狀況 A：目前沒有任何組別開放評分 (openGroups.length === 0)
+  // 顯示專屬「等待開放評分」全螢幕等待頁面
+  // --------------------------------------------------------------------------
+  if (openGroups.length === 0) {
+    return (
+      <div className="min-h-screen flex flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-indigo-950 text-white">
+        <header className="border-b border-slate-800/80 bg-slate-950/60 backdrop-blur">
+          <div className="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                才藝比賽評審端
+              </div>
+              <div className="text-base sm:text-lg font-bold flex items-center gap-2">
+                <span>評審：{judgeCode}</span>
+                {!supabaseReady && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200 text-[11px] font-semibold">
+                    <Sparkles className="w-3 h-3" />
+                    Demo
+                  </span>
+                )}
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => void loadGroups(judgeCode)}
+                aria-label="重新整理"
+                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 ${loadingGroups ? "animate-spin" : ""}`}
+                />
+              </button>
+              <button
+                type="button"
+                onClick={handleSwitchJudge}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+              >
+                <LogOut className="w-3.5 h-3.5" />
+                <span>切換評審</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col justify-center space-y-6">
+          {errorMsg && (
+            <div className="rounded-2xl bg-rose-500/15 border border-rose-500/40 p-4 flex items-start gap-2.5 text-sm text-rose-200">
+              <AlertTriangle className="w-5 h-5 text-rose-400 shrink-0 mt-0.5" />
+              <div>
+                <div className="font-bold">連線提醒</div>
+                <div className="mt-0.5">{errorMsg}</div>
+              </div>
+            </div>
+          )}
+
+          {/* Hero Waiting Card */}
+          <section
+            role="status"
+            className="rounded-3xl bg-slate-900/80 border border-slate-700/80 p-6 sm:p-8 text-center space-y-5 shadow-2xl"
+          >
+            <div className="relative inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-400/15 border border-amber-400/30 mx-auto">
+              <Clock className="w-8 h-8 text-amber-300 animate-pulse" />
+            </div>
+
+            <div className="space-y-2">
+              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-bold">
+                <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+                <span>目前評審：{judgeCode} · 即時連線等待中</span>
+              </div>
+              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                等待開放評分
+              </h1>
+              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-md mx-auto">
+                比賽尚未開始或下一組準備中，系統將於管理員開放評分後自動進入
+              </p>
+            </div>
+
+            <div>
+              <button
+                type="button"
+                onClick={() => void loadGroups(judgeCode)}
+                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold transition shadow cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 ${loadingGroups ? "animate-spin" : ""}`}
+                />
+                立即檢查開放狀態
+              </button>
+            </div>
+          </section>
+
+          {/* Schedule Progress List */}
+          <section className="rounded-2xl bg-slate-900/70 border border-slate-800 p-5 space-y-3">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2 text-sm font-bold text-slate-200">
+                <ListOrdered className="w-4 h-4 text-amber-300" />
+                <span>各組賽程順序與狀態</span>
+              </div>
+              <span className="text-xs text-slate-400">
+                共 {orderedGroups.length} 組
+              </span>
+            </div>
+
+            {orderedGroups.length === 0 ? (
+              <div className="p-4 rounded-xl bg-slate-950/60 border border-slate-800 text-center text-xs text-slate-400">
+                管理員尚未建立比賽組別，請稍候。
+              </div>
+            ) : (
+              <div className="space-y-2">
+                {orderedGroups.map((g, idx) => (
+                  <div
+                    key={g.id}
+                    className="flex items-center justify-between gap-3 px-4 py-3 rounded-xl bg-slate-950/70 border border-slate-800"
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-800 text-amber-300 font-mono text-xs font-bold shrink-0">
+                        第 {idx + 1} 組
+                      </span>
+                      <span className="text-sm font-semibold text-white truncate">
+                        {g.group_name}
+                      </span>
+                    </div>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
+                        g.status === "settled"
+                          ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                          : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
+                      }`}
+                    >
+                      {g.status === "settled" ? (
+                        <>
+                          <Lock className="w-3 h-3" />
+                          已結算
+                        </>
+                      ) : (
+                        <>
+                          <Clock className="w-3 h-3" />
+                          準備中
+                        </>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        </main>
+      </div>
+    );
+  }
+
+  // If a participant is selected and group is open, render the ScoringForm with sticky anti-error banner
+  if (selectedParticipant && bundle && selectedGroup) {
     return (
       <ScoringForm
         key={selectedParticipant.id}
@@ -287,6 +473,7 @@ export function JudgeWorkspace() {
   const totalCount = participants.length;
   const progressPct =
     totalCount > 0 ? Math.round((scoredCount / totalCount) * 100) : 0;
+  const isSingleOpenLocked = openGroups.length === 1;
 
   return (
     <div className="min-h-screen bg-slate-50 pb-12">
@@ -313,7 +500,7 @@ export function JudgeWorkspace() {
               type="button"
               onClick={() => {
                 void loadGroups(judgeCode);
-                if (selectedGroup && selectedGroup.status !== "draft") {
+                if (selectedGroup) {
                   void loadBundle(selectedGroup, judgeCode);
                 }
               }}
@@ -349,59 +536,74 @@ export function JudgeWorkspace() {
           </div>
         )}
 
-        {/* Group Selector */}
+        {/* 狀況 B（唯一開放組別自動鎖定）vs 狀況 C（2 組以上開放組別切換） */}
         <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
-          <div className="flex items-center justify-between">
-            <label
-              htmlFor="group-selector"
-              className="text-sm font-bold text-slate-700"
-            >
-              選擇比賽組別
-            </label>
-            {selectedGroup && (
-              <span
-                className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                  selectedGroup.status === "active"
-                    ? "bg-emerald-100 text-emerald-800"
-                    : selectedGroup.status === "draft"
-                      ? "bg-amber-100 text-amber-800"
-                      : "bg-slate-200 text-slate-700"
-                }`}
-              >
-                {selectedGroup.status === "active"
-                  ? "開放評分中"
-                  : selectedGroup.status === "draft"
-                    ? "準備中（尚未開放）"
-                    : "已結算鎖定（僅供檢視）"}
+          {isSingleOpenLocked && selectedGroup ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-900 text-amber-300 font-mono text-xs font-bold">
+                  第 {groupOrderMap.get(selectedGroup.id) ?? 1} 組
+                </span>
+                <h2 className="text-lg font-bold text-slate-900">
+                  {selectedGroup.group_name}
+                </h2>
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                <Radio className="w-3 h-3 text-emerald-600 animate-pulse" />
+                目前開放評分（已自動鎖定）
               </span>
-            )}
-          </div>
-
-          {groups.length === 0 && !loadingGroups ? (
-            <div className="text-sm text-slate-500 py-2">
-              目前尚無比賽組別，請等待管理員建立並開啟組別。
             </div>
           ) : (
-            <select
-              id="group-selector"
-              value={selectedGroupId}
-              onChange={(e) => {
-                setSelectedGroupId(e.target.value);
-                setSelectedParticipantId(null);
-              }}
-              className="w-full h-12 px-3.5 rounded-xl border border-slate-300 bg-slate-50 text-base font-bold text-slate-900 focus:outline-none focus:ring-2 focus:ring-indigo-600"
-            >
-              {groups.map((g) => (
-                <option key={g.id} value={g.id}>
-                  {g.group_name}{" "}
-                  {g.status === "active"
-                    ? "（開放評分中）"
-                    : g.status === "draft"
-                      ? "（準備中）"
-                      : "（已結算）"}
-                </option>
-              ))}
-            </select>
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-slate-700">
+                  選擇評分組別（僅顯示已開放組別，共 {openGroups.length} 組）
+                </span>
+                {selectedGroup && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
+                    開放評分中
+                  </span>
+                )}
+              </div>
+
+              {/* 僅限於開放組別之間的切換按鈕 */}
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="開放組別切換">
+                {openGroups.map((g) => {
+                  const isCurrent = selectedGroup?.id === g.id;
+                  const orderNum = groupOrderMap.get(g.id) ?? 1;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isCurrent}
+                      onClick={() => {
+                        if (selectedGroup?.id !== g.id) {
+                          setSelectedGroupId(g.id);
+                          setSelectedParticipantId(null);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                        isCurrent
+                          ? "bg-indigo-600 text-white shadow-sm"
+                          : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
+                      }`}
+                    >
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[11px] font-mono ${
+                          isCurrent
+                            ? "bg-indigo-500 text-white"
+                            : "bg-slate-200 text-slate-700"
+                        }`}
+                      >
+                        第 {orderNum} 組
+                      </span>
+                      <span>{g.group_name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           )}
 
           {/* Group Unified Criteria Preview */}
@@ -440,36 +642,6 @@ export function JudgeWorkspace() {
             </div>
           )}
         </section>
-
-        {/* Draft / Preparing Waiting Banner */}
-        {selectedGroup && selectedGroup.status === "draft" && (
-          <section
-            role="status"
-            className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-6 text-center space-y-3 shadow-xs"
-          >
-            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 mx-auto">
-              <Clock className="w-6 h-6" />
-            </div>
-            <h2 className="text-lg font-bold text-amber-950">
-              {selectedGroup.group_name} — 準備中
-            </h2>
-            <p className="text-sm sm:text-base font-semibold text-amber-900">
-              此組別目前處於『準備中』狀態，尚未開放評分，請等候管理員通知。
-            </p>
-            <div>
-              <button
-                type="button"
-                onClick={() => void loadGroups(judgeCode)}
-                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold transition cursor-pointer"
-              >
-                <RefreshCw
-                  className={`w-4 h-4 ${loadingGroups ? "animate-spin" : ""}`}
-                />
-                重新檢查開放狀態
-              </button>
-            </div>
-          </section>
-        )}
 
         {/* Progress Card */}
         {bundle && (

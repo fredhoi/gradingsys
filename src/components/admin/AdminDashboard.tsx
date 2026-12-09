@@ -23,6 +23,7 @@ import {
   persistSettlementResults,
   removeSpecialAward,
   renameCompetitionGroup,
+  reorderCompetitionGroups,
   resetGroupScores,
   resetJudgeProgress,
   saveGroupCriteria,
@@ -323,6 +324,13 @@ export function AdminDashboard() {
     }
   };
 
+  const handleReorderGroups = async (orderedGroupIds: string[]) => {
+    if (!session) return;
+    const reordered = await reorderCompetitionGroups(session, orderedGroupIds);
+    setGroups(reordered);
+    await loadGroupSummaries(session);
+  };
+
   const handleDeleteParticipant = async (participantId: string) => {
     if (!session || !selectedGroupId) return;
     await deleteParticipant(session, selectedGroupId, participantId);
@@ -419,6 +427,7 @@ export function AdminDashboard() {
           loading={loadingSummaries}
           onRefresh={() => loadGroupsAndSelect(session, selectedGroupId ?? undefined)}
           onSelectGroup={setSelectedGroupId}
+          onReorderGroups={handleReorderGroups}
           onActivateGroup={(gid) => handleActivateGroup(gid)}
           onRevertToDraft={(gid) => handleRevertToDraft(gid)}
           onDeleteGroup={handleDeleteGroup}

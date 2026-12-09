@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS public.competition_groups (
   status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'settled')),
   judge_count integer NOT NULL DEFAULT 0 CHECK (judge_count >= 0),
   bonus_presets jsonb NOT NULL DEFAULT '[]'::jsonb,
+  sort_order integer NOT NULL DEFAULT 0,
   settled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
@@ -55,9 +56,13 @@ ALTER TABLE public.competition_groups
   ADD COLUMN IF NOT EXISTS judge_count integer NOT NULL DEFAULT 0;
 ALTER TABLE public.competition_groups
   ADD COLUMN IF NOT EXISTS bonus_presets jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.competition_groups
+  ADD COLUMN IF NOT EXISTS sort_order integer NOT NULL DEFAULT 0;
 
 CREATE INDEX IF NOT EXISTS idx_competition_groups_status
   ON public.competition_groups (status);
+CREATE INDEX IF NOT EXISTS idx_competition_groups_sort_order
+  ON public.competition_groups (sort_order ASC, created_at ASC);
 
 -- ----------------------------------------------------------------------------
 -- 3. 組別統一評分項目與權重（嚴禁個別參賽者權重）
@@ -996,6 +1001,45 @@ BEGIN
   END IF;
 
   RETURN v_group;
+END;
+$$;
+
+-- 12.11 管理員批次更新組別出場順序（支援包含已結算組別在內的排序調整）
+CREATE OR REPLACE FUNCTION public.admin_reorder_groups(
+  p_group_ids uuid[]
+)
+RETURNS SETOF public.competition_groups
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_idx integer;
+  v_gid uuid;
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can reorder competition groups';
+  END IF;
+
+  IF p_group_ids IS NULL OR array_length(p_group_ids, 1) IS NULL THEN
+    RETURN;
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_admin_maintenance', 'on', true);
+
+  FOR v_idx IN 1..array_length(p_group_ids, 1)
+  LOOP
+    v_gid := p_group_ids[v_idx];
+    UPDATE public.competition_groups cg
+    SET
+      sort_order = v_idx,
+      updated_at = now()
+    WHERE cg.id = v_gid;
+  END LOOP;
+
+  RETURN QUERY
+    SELECT cg.* FROM public.competition_groups cg
+    ORDER BY cg.sort_order ASC, cg.created_at ASC;
 END;
 $$;
 

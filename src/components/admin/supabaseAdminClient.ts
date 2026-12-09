@@ -176,6 +176,16 @@ function createUuid(): string {
   });
 }
 
+function sortGroupsByOrder<T extends { sort_order?: number; created_at: string }>(
+  groups: T[]
+): T[] {
+  return [...groups].sort((a, b) => {
+    const orderDiff = Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0);
+    if (orderDiff !== 0) return orderDiff;
+    return new Date(a.created_at).getTime() - new Date(b.created_at).getTime();
+  });
+}
+
 function createInitialDemoStore(): DemoStoreState {
   const now = new Date().toISOString();
   const groupId = createUuid();
@@ -191,6 +201,7 @@ function createInitialDemoStore(): DemoStoreState {
         status: "draft",
         judge_count: 3,
         bonus_presets: [],
+        sort_order: 1,
         settled_at: null,
         created_at: now,
         updated_at: now,
@@ -302,10 +313,11 @@ function readDemoStore(): DemoStoreState {
       return initial;
     }
     const parsed = JSON.parse(raw) as DemoStoreState;
-    parsed.groups = (parsed.groups ?? []).map((g) => ({
+    parsed.groups = (parsed.groups ?? []).map((g, idx) => ({
       ...g,
       judge_count: Number(g.judge_count ?? 0),
       bonus_presets: normalizeBonusPresets(g.bonus_presets),
+      sort_order: Number(g.sort_order ?? idx + 1),
     }));
     parsed.participants = (parsed.participants ?? []).map((p) => ({
       ...p,
@@ -450,15 +462,26 @@ export async function fetchAllGroups(
 ): Promise<CompetitionGroupRow[]> {
   if (session.mode === "demo") {
     const store = readDemoStore();
-    return [...store.groups].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
+    return sortGroupsByOrder(store.groups);
   }
 
-  return supabaseRest<CompetitionGroupRow[]>(
-    session,
-    "competition_groups?select=*&order=created_at.desc"
-  );
+  try {
+    const rows = await supabaseRest<CompetitionGroupRow[]>(
+      session,
+      "competition_groups?select=*&order=sort_order.asc,created_at.asc"
+    );
+    return sortGroupsByOrder(
+      rows.map((g) => ({ ...g, sort_order: Number(g.sort_order ?? 0) }))
+    );
+  } catch {
+    const rows = await supabaseRest<CompetitionGroupRow[]>(
+      session,
+      "competition_groups?select=*&order=created_at.asc"
+    );
+    return sortGroupsByOrder(
+      rows.map((g) => ({ ...g, sort_order: Number(g.sort_order ?? 0) }))
+    );
+  }
 }
 
 export async function fetchGroupBundle(
@@ -581,6 +604,7 @@ export async function fetchGroupBundle(
       ...rawGroup,
       judge_count: Number(rawGroup.judge_count ?? judges.length),
       bonus_presets: resolvedPresets,
+      sort_order: Number(rawGroup.sort_order ?? 0),
     },
     criteria: criteria.map((c) => ({ ...c, description: c.description ?? "" })),
     specialAwards,
@@ -626,12 +650,17 @@ export async function createGroupFromCsv(
     }
 
     const now = new Date().toISOString();
+    const maxOrder = store.groups.reduce(
+      (max, g) => Math.max(max, Number(g.sort_order ?? 0)),
+      0
+    );
     const newGroup: CompetitionGroupRow = {
       id: createUuid(),
       group_name: trimmedName,
       status: "draft",
       judge_count: 0,
       bonus_presets: [],
+      sort_order: maxOrder + 1,
       settled_at: null,
       created_at: now,
       updated_at: now,
@@ -664,16 +693,49 @@ export async function createGroupFromCsv(
     return newGroup;
   }
 
-  // Supabase 模式：先建立 competition_groups，再批次寫入 participants 與預設 criteria
-  const createdGroups = await supabaseRest<CompetitionGroupRow[]>(
-    session,
-    "competition_groups",
-    {
-      method: "POST",
-      headers: { Prefer: "return=representation" },
-      body: JSON.stringify({ group_name: trimmedName, status: "draft" }),
+  // Supabase 模式：先查詢目前最大 sort_order，再建立 competition_groups
+  let nextSortOrder = 1;
+  try {
+    const maxRows = await supabaseRest<Array<{ sort_order?: number }>>(
+      session,
+      "competition_groups?select=sort_order&order=sort_order.desc&limit=1"
+    );
+    nextSortOrder = Number(maxRows?.[0]?.sort_order ?? 0) + 1;
+  } catch {
+    nextSortOrder = 1;
+  }
+
+  let createdGroups: CompetitionGroupRow[];
+  try {
+    createdGroups = await supabaseRest<CompetitionGroupRow[]>(
+      session,
+      "competition_groups",
+      {
+        method: "POST",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({
+          group_name: trimmedName,
+          status: "draft",
+          sort_order: nextSortOrder,
+        }),
+      }
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message.toLowerCase() : "";
+    if (msg.includes("sort_order")) {
+      createdGroups = await supabaseRest<CompetitionGroupRow[]>(
+        session,
+        "competition_groups",
+        {
+          method: "POST",
+          headers: { Prefer: "return=representation" },
+          body: JSON.stringify({ group_name: trimmedName, status: "draft" }),
+        }
+      );
+    } else {
+      throw err;
     }
-  );
+  }
 
   const newGroup = createdGroups[0];
   if (!newGroup) {
@@ -1327,9 +1389,7 @@ export async function fetchGroupRecordSummaries(
 ): Promise<GroupRecordSummary[]> {
   if (session.mode === "demo") {
     const store = readDemoStore();
-    const sortedGroups = [...store.groups].sort(
-      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
-    );
+    const sortedGroups = sortGroupsByOrder(store.groups);
     return sortedGroups.map((group) => {
       const pCount = store.participants.filter((p) => p.group_id === group.id).length;
       const activeJudges = store.judges.filter(
@@ -1354,10 +1414,7 @@ export async function fetchGroupRecordSummaries(
   }
 
   const [groups, participants, progressRows, submissions] = await Promise.all([
-    supabaseRest<CompetitionGroupRow[]>(
-      session,
-      "competition_groups?select=*&order=created_at.desc"
-    ),
+    fetchAllGroups(session),
     supabaseRest<Array<{ id: string; group_id: string }>>(
       session,
       "participants?select=id,group_id"
@@ -1562,6 +1619,60 @@ export async function renameCompetitionGroup(
       );
       if (!updated[0]) throw new Error("更新組別名稱失敗。");
       return updated[0];
+    }
+    throw err;
+  }
+}
+
+export async function reorderCompetitionGroups(
+  session: AdminSession,
+  orderedGroupIds: string[]
+): Promise<CompetitionGroupRow[]> {
+  if (orderedGroupIds.length === 0) return [];
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const now = new Date().toISOString();
+    const orderById = new Map(orderedGroupIds.map((id, idx) => [id, idx + 1]));
+    for (const g of store.groups) {
+      const nextOrder = orderById.get(g.id);
+      if (nextOrder !== undefined) {
+        g.sort_order = nextOrder;
+        g.updated_at = now;
+      }
+    }
+    writeDemoStore(store);
+    return sortGroupsByOrder(store.groups);
+  }
+
+  try {
+    const rows = await supabaseRest<CompetitionGroupRow[]>(
+      session,
+      "rpc/admin_reorder_groups",
+      {
+        method: "POST",
+        body: JSON.stringify({ p_group_ids: orderedGroupIds }),
+      }
+    );
+    return sortGroupsByOrder(
+      rows.map((g) => ({ ...g, sort_order: Number(g.sort_order ?? 0) }))
+    );
+  } catch (err) {
+    if (isMissingRpcError(err)) {
+      await Promise.all(
+        orderedGroupIds.map((id, idx) =>
+          supabaseRest<void>(
+            session,
+            `competition_groups?id=eq.${encodeURIComponent(id)}`,
+            {
+              method: "PATCH",
+              headers: { Prefer: "return=minimal" },
+              body: JSON.stringify({ sort_order: idx + 1 }),
+            }
+          )
+        )
+      );
+      return fetchAllGroups(session);
     }
     throw err;
   }

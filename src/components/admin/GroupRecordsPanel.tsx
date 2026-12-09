@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import {
+  ArrowDown,
+  ArrowUp,
   CheckCircle2,
   ChevronDown,
   ChevronUp,
@@ -26,6 +28,7 @@ interface GroupRecordsPanelProps {
   loading?: boolean;
   onRefresh: () => Promise<void>;
   onSelectGroup: (groupId: string) => void;
+  onReorderGroups: (orderedGroupIds: string[]) => Promise<void>;
   onActivateGroup: (groupId: string) => Promise<void>;
   onRevertToDraft: (groupId: string) => Promise<void>;
   onDeleteGroup: (groupId: string) => Promise<void>;
@@ -83,6 +86,7 @@ export function GroupRecordsPanel({
   loading = false,
   onRefresh,
   onSelectGroup,
+  onReorderGroups,
   onActivateGroup,
   onRevertToDraft,
   onDeleteGroup,
@@ -92,10 +96,38 @@ export function GroupRecordsPanel({
 }: GroupRecordsPanelProps) {
   const [collapsed, setCollapsed] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
+  const [reordering, setReordering] = useState(false);
+  const [reorderError, setReorderError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] =
     useState<PendingModalAction | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const handleMove = async (index: number, direction: -1 | 1) => {
+    const targetIndex = index + direction;
+    if (
+      reordering ||
+      targetIndex < 0 ||
+      targetIndex >= summaries.length
+    ) {
+      return;
+    }
+
+    const nextIds = summaries.map((s) => s.group.id);
+    const tmp = nextIds[index];
+    nextIds[index] = nextIds[targetIndex];
+    nextIds[targetIndex] = tmp;
+
+    setReordering(true);
+    setReorderError(null);
+    try {
+      await onReorderGroups(nextIds);
+    } catch (err) {
+      setReorderError(err instanceof Error ? err.message : "調整組別順序失敗。");
+    } finally {
+      setReordering(false);
+    }
+  };
 
   const handleRefresh = async () => {
     setRefreshing(true);
@@ -191,7 +223,12 @@ export function GroupRecordsPanel({
       </div>
 
       {!collapsed && (
-        <div className="p-4 sm:p-5">
+        <div className="p-4 sm:p-5 space-y-3">
+          {reorderError && (
+            <div className="p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+              {reorderError}
+            </div>
+          )}
           {summaries.length === 0 ? (
             <div className="p-6 text-center rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
               目前資料庫尚無任何組別紀錄。
@@ -201,6 +238,9 @@ export function GroupRecordsPanel({
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-900 text-slate-300 border-b border-slate-800">
                   <tr>
+                    <th className="px-3.5 py-3 font-semibold whitespace-nowrap">
+                      出場序號
+                    </th>
                     <th className="px-4 py-3 font-semibold">組別名稱</th>
                     <th className="px-3.5 py-3 font-semibold whitespace-nowrap">
                       建立時間
@@ -223,7 +263,7 @@ export function GroupRecordsPanel({
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-800/80">
-                  {summaries.map((item) => {
+                  {summaries.map((item, idx) => {
                     const { group } = item;
                     const isSelected = group.id === selectedGroupId;
                     const badge = STATUS_BADGE[group.status];
@@ -238,6 +278,40 @@ export function GroupRecordsPanel({
                             : "hover:bg-slate-900/60"
                         }`}
                       >
+                        <td
+                          className="px-3.5 py-3 whitespace-nowrap"
+                          onClick={(e) => e.stopPropagation()}
+                        >
+                          <div className="inline-flex items-center gap-1.5">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 font-mono font-bold text-[11px] text-amber-300">
+                              第 {idx + 1} 組
+                            </span>
+                            <div className="inline-flex items-center gap-0.5">
+                              <button
+                                type="button"
+                                disabled={idx === 0 || reordering}
+                                onClick={() => void handleMove(idx, -1)}
+                                aria-label={`上移 ${group.group_name}`}
+                                title="上移（提前出場順序）"
+                                className="p-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 transition"
+                              >
+                                <ArrowUp className="w-3.5 h-3.5" />
+                              </button>
+                              <button
+                                type="button"
+                                disabled={
+                                  idx === summaries.length - 1 || reordering
+                                }
+                                onClick={() => void handleMove(idx, 1)}
+                                aria-label={`下移 ${group.group_name}`}
+                                title="下移（延後出場順序）"
+                                className="p-1 rounded-md bg-slate-800 hover:bg-slate-700 disabled:opacity-30 disabled:cursor-not-allowed text-slate-200 transition"
+                              >
+                                <ArrowDown className="w-3.5 h-3.5" />
+                              </button>
+                            </div>
+                          </div>
+                        </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
                             <span className="font-bold text-sm text-white">

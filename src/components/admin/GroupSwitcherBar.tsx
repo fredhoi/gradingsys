@@ -142,9 +142,9 @@ export function GroupSwitcherBar({
                   尚無比賽組別
                 </option>
               ) : (
-                groups.map((g) => (
+                groups.map((g, idx) => (
                   <option key={g.id} value={g.id} className="bg-slate-900 text-white">
-                    {g.group_name} ({STATUS_META[g.status].label.split(" ")[0]})
+                    第 {idx + 1} 組 · {g.group_name} ({STATUS_META[g.status].label.split(" ")[0]})
                   </option>
                 ))
               )}
