@@ -14,6 +14,7 @@ import {
   AlertTriangle,
   Radio,
   ListOrdered,
+  Trophy,
 } from "lucide-react";
 import type { CompetitionGroupRow } from "@/types/database";
 import {
@@ -291,11 +292,22 @@ export function JudgeWorkspace() {
 
   // --------------------------------------------------------------------------
   // 狀況 A：目前沒有任何組別開放評分 (openGroups.length === 0)
-  // 顯示專屬「等待開放評分」全螢幕等待頁面
+  // 若已有建立組別且全部皆為「已結算 (settled)」，顯示「比賽圓滿結束頁面」；
+  // 否則顯示專屬「等待開放評分」全螢幕等待頁面。
   // --------------------------------------------------------------------------
   if (openGroups.length === 0) {
+    const allGroupsSettled =
+      orderedGroups.length > 0 &&
+      orderedGroups.every((g) => g.status === "settled");
+
     return (
-      <div className="min-h-screen flex flex-col bg-gradient-to-b from-slate-900 via-slate-900 to-indigo-950 text-white">
+      <div
+        className={`min-h-screen flex flex-col text-white ${
+          allGroupsSettled
+            ? "bg-gradient-to-b from-slate-900 via-emerald-950/60 to-slate-950"
+            : "bg-gradient-to-b from-slate-900 via-slate-900 to-indigo-950"
+        }`}
+      >
         <header className="border-b border-slate-800/80 bg-slate-950/60 backdrop-blur">
           <div className="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
             <div>
@@ -347,48 +359,87 @@ export function JudgeWorkspace() {
             </div>
           )}
 
-          {/* Hero Waiting Card */}
-          <section
-            role="status"
-            className="rounded-3xl bg-slate-900/80 border border-slate-700/80 p-6 sm:p-8 text-center space-y-5 shadow-2xl"
-          >
-            <div className="relative inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-400/15 border border-amber-400/30 mx-auto">
-              <Clock className="w-8 h-8 text-amber-300 animate-pulse" />
-            </div>
-
-            <div className="space-y-2">
-              <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-bold">
-                <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
-                <span>目前評審：{judgeCode} · 即時連線等待中</span>
+          {allGroupsSettled ? (
+            <section
+              role="status"
+              data-testid="judge-completion-screen"
+              className="rounded-3xl bg-slate-900/85 border border-emerald-500/35 p-6 sm:p-8 text-center space-y-5 shadow-2xl"
+            >
+              <div className="relative inline-flex items-center justify-center w-20 h-20 rounded-3xl bg-gradient-to-br from-emerald-500/25 to-amber-400/20 border border-emerald-400/40 mx-auto shadow-lg">
+                <Trophy className="w-10 h-10 text-amber-300" />
+                <span className="absolute -bottom-1.5 -right-1.5 inline-flex items-center justify-center w-7 h-7 rounded-full bg-emerald-500 text-slate-950 shadow">
+                  <CheckCircle2 className="w-4 h-4" />
+                </span>
               </div>
-              <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
-                等待開放評分
-              </h1>
-              <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-md mx-auto">
-                比賽尚未開始或下一組準備中，系統將於管理員開放評分後自動進入
-              </p>
-            </div>
 
-            <div>
-              <button
-                type="button"
-                onClick={() => void loadGroups(judgeCode)}
-                className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold transition shadow cursor-pointer"
-              >
-                <RefreshCw
-                  className={`w-4 h-4 ${loadingGroups ? "animate-spin" : ""}`}
-                />
-                立即檢查開放狀態
-              </button>
-            </div>
-          </section>
+              <div className="space-y-3">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-500/15 border border-emerald-400/35 text-emerald-200 text-xs font-bold">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                  <span>賽事圓滿落幕 · 全數組別已結算</span>
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                  所有組別評分已全數完結
+                </h1>
+                <p className="text-sm sm:text-base text-slate-200 leading-relaxed max-w-lg mx-auto">
+                  感謝{" "}
+                  <span className="font-mono font-bold text-amber-300">
+                    {judgeCode}
+                  </span>{" "}
+                  老師的專業評審與辛勞付出，所有評分數據已安全同步並完成結算，您現在可以安心關閉此頁面。
+                </p>
+              </div>
 
-          {/* Schedule Progress List */}
+              <div className="pt-1 flex flex-wrap items-center justify-center gap-2 text-[11px] text-slate-400">
+                <Radio className="w-3.5 h-3.5 text-emerald-400" />
+                <span>即時同步待機中（若管理員解除結算將自動切換）</span>
+              </div>
+            </section>
+          ) : (
+            <section
+              role="status"
+              data-testid="judge-waiting-screen"
+              className="rounded-3xl bg-slate-900/80 border border-slate-700/80 p-6 sm:p-8 text-center space-y-5 shadow-2xl"
+            >
+              <div className="relative inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-amber-400/15 border border-amber-400/30 mx-auto">
+                <Clock className="w-8 h-8 text-amber-300 animate-pulse" />
+              </div>
+
+              <div className="space-y-2">
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-500/20 border border-indigo-400/30 text-indigo-200 text-xs font-bold">
+                  <Radio className="w-3.5 h-3.5 text-emerald-400 animate-pulse" />
+                  <span>目前評審：{judgeCode} · 即時連線等待中</span>
+                </div>
+                <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-white">
+                  等待開放評分
+                </h1>
+                <p className="text-sm sm:text-base text-slate-300 leading-relaxed max-w-md mx-auto">
+                  比賽尚未開始或下一組準備中，系統將於管理員開放評分後自動進入
+                </p>
+              </div>
+
+              <div>
+                <button
+                  type="button"
+                  onClick={() => void loadGroups(judgeCode)}
+                  className="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs sm:text-sm font-bold transition shadow cursor-pointer"
+                >
+                  <RefreshCw
+                    className={`w-4 h-4 ${loadingGroups ? "animate-spin" : ""}`}
+                  />
+                  立即檢查開放狀態
+                </button>
+              </div>
+            </section>
+          )}
+
+          {/* Schedule Progress / Completion Overview List (不含分數與排名) */}
           <section className="rounded-2xl bg-slate-900/70 border border-slate-800 p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-slate-200">
                 <ListOrdered className="w-4 h-4 text-amber-300" />
-                <span>各組賽程順序與狀態</span>
+                <span>
+                  {allGroupsSettled ? "賽程完結總覽" : "各組賽程順序與狀態"}
+                </span>
               </div>
               <span className="text-xs text-slate-400">
                 共 {orderedGroups.length} 組
@@ -417,13 +468,13 @@ export function JudgeWorkspace() {
                     <span
                       className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-bold shrink-0 ${
                         g.status === "settled"
-                          ? "bg-indigo-500/20 text-indigo-300 border border-indigo-500/30"
+                          ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/30"
                           : "bg-amber-500/15 text-amber-300 border border-amber-500/30"
                       }`}
                     >
                       {g.status === "settled" ? (
                         <>
-                          <Lock className="w-3 h-3" />
+                          <CheckCircle2 className="w-3 h-3" />
                           已結算
                         </>
                       ) : (
