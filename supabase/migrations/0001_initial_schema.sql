@@ -44,10 +44,17 @@ CREATE TABLE IF NOT EXISTS public.competition_groups (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
   group_name text NOT NULL UNIQUE CHECK (char_length(btrim(group_name)) > 0),
   status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'settled')),
+  judge_count integer NOT NULL DEFAULT 0 CHECK (judge_count >= 0),
+  bonus_presets jsonb NOT NULL DEFAULT '[]'::jsonb,
   settled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
+
+ALTER TABLE public.competition_groups
+  ADD COLUMN IF NOT EXISTS judge_count integer NOT NULL DEFAULT 0;
+ALTER TABLE public.competition_groups
+  ADD COLUMN IF NOT EXISTS bonus_presets jsonb NOT NULL DEFAULT '[]'::jsonb;
 
 CREATE INDEX IF NOT EXISTS idx_competition_groups_status
   ON public.competition_groups (status);
@@ -459,6 +466,9 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
+  IF current_setting('gradingsys.allow_judge_seat_cleanup', true) = 'on' THEN
+    RETURN OLD;
+  END IF;
   RAISE EXCEPTION 'Immutable record in table % cannot be updated or deleted', TG_TABLE_NAME;
 END;
 $$;
@@ -752,6 +762,60 @@ BEGIN
   WHERE gj.id = v_judge.id;
 
   RETURN v_submission_id;
+END;
+$$;
+
+-- 12.4 管理員縮減評審席次（可選擇性一併清除該評審於此組別的既有評分明細）
+CREATE OR REPLACE FUNCTION public.remove_group_judges(
+  p_group_id uuid,
+  p_judge_ids uuid[]
+)
+RETURNS void
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_group_status text;
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can remove judge seats';
+  END IF;
+
+  SELECT cg.status INTO v_group_status
+    FROM public.competition_groups cg
+    WHERE cg.id = p_group_id;
+
+  IF v_group_status IS NULL THEN
+    RAISE EXCEPTION 'Competition group (%) not found', p_group_id;
+  END IF;
+
+  IF v_group_status = 'settled' THEN
+    RAISE EXCEPTION 'Cannot remove judge seats from settled group (%)', p_group_id;
+  END IF;
+
+  IF p_judge_ids IS NULL OR array_length(p_judge_ids, 1) IS NULL THEN
+    RETURN;
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_judge_seat_cleanup', 'on', true);
+
+  DELETE FROM public.score_items si
+  WHERE si.group_id = p_group_id
+    AND si.submission_id IN (
+      SELECT ss.id
+      FROM public.score_submissions ss
+      WHERE ss.group_id = p_group_id
+        AND ss.judge_id = ANY(p_judge_ids)
+    );
+
+  DELETE FROM public.score_submissions ss
+  WHERE ss.group_id = p_group_id
+    AND ss.judge_id = ANY(p_judge_ids);
+
+  DELETE FROM public.group_judges gj
+  WHERE gj.group_id = p_group_id
+    AND gj.id = ANY(p_judge_ids);
 END;
 $$;
 

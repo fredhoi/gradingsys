@@ -7,10 +7,18 @@ export type GroupStatus = "draft" | "active" | "settled";
 
 export type JudgeStatus = "pending" | "active" | "completed" | "revoked";
 
+export interface AdminBonusItem {
+  id: string;
+  name: string;
+  points: number;
+}
+
 export interface CompetitionGroupRow {
   id: string;
   group_name: string;
   status: GroupStatus;
+  judge_count?: number;
+  bonus_presets?: AdminBonusItem[];
   settled_at: string | null;
   created_at: string;
   updated_at: string;
@@ -32,12 +40,6 @@ export interface SpecialAwardRow {
   criterion_id: string;
   sort_order: number;
   created_at: string;
-}
-
-export interface AdminBonusItem {
-  id: string;
-  name: string;
-  points: number;
 }
 
 export interface ParticipantRow {

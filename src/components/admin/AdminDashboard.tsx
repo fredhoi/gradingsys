@@ -23,6 +23,7 @@ import {
   saveWebhookUrlSetting,
   simulateDemoJudgeSubmission,
   subscribeToGroupRealtime,
+  updateGroupBonusPresets,
   updateGroupStatus,
   updateParticipantBonuses,
   updateParticipantOvertime,
@@ -180,9 +181,23 @@ export function AdminDashboard() {
     await loadBundle(session, selectedGroupId);
   };
 
-  const handleDispatchJudges = async (count: number) => {
+  const handleDispatchJudges = async (
+    count: number,
+    confirmDeleteScored = false
+  ) => {
     if (!session || !selectedGroupId) return;
-    await dispatchAnonymousJudges(session, selectedGroupId, count);
+    await dispatchAnonymousJudges(
+      session,
+      selectedGroupId,
+      count,
+      confirmDeleteScored
+    );
+    await loadBundle(session, selectedGroupId);
+  };
+
+  const handleUpdateBonusPresets = async (presets: AdminBonusItem[]) => {
+    if (!session || !selectedGroupId) return;
+    await updateGroupBonusPresets(session, selectedGroupId, presets);
     await loadBundle(session, selectedGroupId);
   };
 
@@ -300,6 +315,7 @@ export function AdminDashboard() {
                 groupName={bundle.group.group_name}
                 groupStatus={bundle.group.status}
                 judges={bundle.judges}
+                submissions={bundle.submissions}
                 onDispatchJudges={handleDispatchJudges}
               />
             </div>
@@ -307,6 +323,8 @@ export function AdminDashboard() {
             <ParticipantBonusPanel
               groupStatus={bundle.group.status}
               participants={bundle.participants}
+              bonusPresets={bundle.group.bonus_presets ?? []}
+              onUpdateBonusPresets={handleUpdateBonusPresets}
               onUpdateBonuses={handleUpdateParticipantBonuses}
               onToggleOvertime={handleToggleParticipantOvertime}
             />

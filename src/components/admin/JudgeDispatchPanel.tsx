@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { QRCodeCanvas, QRCodeSVG } from "qrcode.react";
 import {
@@ -12,15 +12,27 @@ import {
   ExternalLink,
   Download,
   Printer,
+  Minus,
+  Plus,
+  AlertTriangle,
+  X,
 } from "lucide-react";
-import type { GroupJudgeRow, GroupStatus } from "@/types/database";
+import type {
+  GroupJudgeRow,
+  GroupStatus,
+  ScoreSubmissionRow,
+} from "@/types/database";
 
 interface JudgeDispatchPanelProps {
   groupId: string;
   groupName: string;
   groupStatus: GroupStatus;
   judges: GroupJudgeRow[];
-  onDispatchJudges: (count: number) => Promise<void>;
+  submissions: ScoreSubmissionRow[];
+  onDispatchJudges: (
+    count: number,
+    confirmDeleteScored?: boolean
+  ) => Promise<void>;
 }
 
 const JUDGE_STATUS_LABEL: Record<
@@ -42,6 +54,7 @@ export function JudgeDispatchPanel({
   groupName,
   groupStatus,
   judges,
+  submissions,
   onDispatchJudges,
 }: JudgeDispatchPanelProps) {
   const [judgeCount, setJudgeCount] = useState<number>(Math.max(judges.length, 3));
@@ -51,6 +64,10 @@ export function JudgeDispatchPanel({
   const [error, setError] = useState<string | null>(null);
   const [origin, setOrigin] = useState<string>("");
   const [mounted, setMounted] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    targetCount: number;
+    scoredJudges: Array<{ code: string; count: number }>;
+  } | null>(null);
 
   const canvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
 
@@ -65,6 +82,14 @@ export function JudgeDispatchPanel({
     }
   }, [groupId, judges.length]);
 
+  const submissionCountByJudgeId = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const s of submissions) {
+      map.set(s.judge_id, (map.get(s.judge_id) ?? 0) + 1);
+    }
+    return map;
+  }, [submissions]);
+
   const buildJudgeUrl = (judgeCode: string) => {
     const base = origin || (typeof window !== "undefined" ? window.location.origin : "");
     return `${base}/judge?groupId=${encodeURIComponent(groupId)}&code=${encodeURIComponent(
@@ -72,17 +97,53 @@ export function JudgeDispatchPanel({
     )}`;
   };
 
-  const handleDispatch = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const executeDispatch = async (
+    targetCount: number,
+    confirmDeleteScored: boolean
+  ) => {
     setError(null);
     setDispatching(true);
     try {
-      await onDispatchJudges(judgeCount);
+      await onDispatchJudges(targetCount, confirmDeleteScored);
+      setPendingConfirm(null);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "產生評審連結失敗。");
+      setError(err instanceof Error ? err.message : "更新評審席次失敗。");
     } finally {
       setDispatching(false);
     }
+  };
+
+  const handleDispatch = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!Number.isInteger(judgeCount) || judgeCount < 1 || judgeCount > 50) {
+      setError("評審人數 N 須為 1 至 50 之間的整數。");
+      return;
+    }
+
+    const desiredCodes = new Set(
+      Array.from({ length: judgeCount }, (_, idx) => {
+        const num = String(idx + 1).padStart(2, "0");
+        return `Judge-${num}`;
+      })
+    );
+
+    const excessWithScores = judges
+      .filter((j) => !desiredCodes.has(j.judge_code))
+      .map((j) => ({
+        code: j.judge_code,
+        count: submissionCountByJudgeId.get(j.id) ?? 0,
+      }))
+      .filter((item) => item.count > 0);
+
+    if (excessWithScores.length > 0) {
+      setPendingConfirm({
+        targetCount: judgeCount,
+        scoredJudges: excessWithScores,
+      });
+      return;
+    }
+
+    await executeDispatch(judgeCount, false);
   };
 
   const handleCopyOne = async (judgeCode: string) => {
@@ -162,7 +223,7 @@ export function JudgeDispatchPanel({
                 評審席次派發與匿名連結（Judge-01 ~ Judge-N）
               </h2>
               <p className="text-xs text-slate-400">
-                設定評審人數 N，即時產生專屬登入連結與高對比 QR Code
+                可自由增加或縮減評審人數 N，即時同步連結、QR Code 與監控矩陣
               </p>
             </div>
           </div>
@@ -204,24 +265,48 @@ export function JudgeDispatchPanel({
             <label className="block text-xs font-semibold text-slate-300 mb-1">
               評審人數 N（1 ~ 50）
             </label>
-            <input
-              type="number"
-              min={1}
-              max={50}
-              disabled={groupStatus === "settled"}
-              value={judgeCount}
-              onChange={(e) => setJudgeCount(Number(e.target.value))}
-              className="w-32 px-3 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-white font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
+            <div className="inline-flex items-center gap-1">
+              <button
+                type="button"
+                disabled={groupStatus === "settled" || judgeCount <= 1}
+                onClick={() => setJudgeCount((c) => Math.max(1, c - 1))}
+                className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:bg-slate-800 disabled:opacity-40 text-slate-200 transition"
+                title="減少一位評審"
+              >
+                <Minus className="w-4 h-4" />
+              </button>
+              <input
+                type="number"
+                min={1}
+                max={50}
+                disabled={groupStatus === "settled"}
+                value={judgeCount}
+                onChange={(e) => setJudgeCount(Number(e.target.value))}
+                className="w-20 px-3 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-center text-white font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+              />
+              <button
+                type="button"
+                disabled={groupStatus === "settled" || judgeCount >= 50}
+                onClick={() => setJudgeCount((c) => Math.min(50, c + 1))}
+                className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:bg-slate-800 disabled:opacity-40 text-slate-200 transition"
+                title="增加一位評審"
+              >
+                <Plus className="w-4 h-4" />
+              </button>
+            </div>
           </div>
 
           <button
             type="submit"
             disabled={dispatching || groupStatus === "settled"}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold transition shadow"
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold transition shadow"
           >
             <Sparkles className="w-4 h-4" />
-            {dispatching ? "產生中..." : "產生 / 更新匿名評審連結"}
+            {dispatching
+              ? "套用中..."
+              : judges.length > 0 && judgeCount < judges.length
+                ? `套用縮減至 ${judgeCount} 位評審`
+                : "產生 / 更新匿名評審連結"}
           </button>
         </form>
 
@@ -325,6 +410,73 @@ export function JudgeDispatchPanel({
           </div>
         )}
       </section>
+
+      {/* 二次確認警告視窗：欲移除的評審已有正式評分紀錄 */}
+      {pendingConfirm && (
+        <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl shadow-2xl overflow-hidden">
+            <div className="px-5 py-4 bg-rose-950/50 border-b border-rose-500/30 flex items-center justify-between">
+              <div className="flex items-center gap-2 text-rose-200 font-bold text-sm">
+                <AlertTriangle className="w-5 h-5 text-rose-400" />
+                <span>確認減少評審席次並清除評分</span>
+              </div>
+              <button
+                type="button"
+                disabled={dispatching}
+                onClick={() => setPendingConfirm(null)}
+                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-3 text-xs text-slate-200 leading-relaxed">
+              <p>
+                您正準備將評審人數調降為{" "}
+                <strong className="font-mono text-white">
+                  {pendingConfirm.targetCount}
+                </strong>{" "}
+                位，以下欲移除的評審席次在本組已有正式評分紀錄：
+              </p>
+              <ul className="space-y-1.5 bg-slate-950 border border-slate-800 rounded-xl p-3">
+                {pendingConfirm.scoredJudges.map((sj) => (
+                  <li key={sj.code} className="flex items-center justify-between">
+                    <span className="font-mono font-bold text-rose-300">
+                      {sj.code}
+                    </span>
+                    <span className="text-slate-400">
+                      已有 {sj.count} 筆正式評分紀錄
+                    </span>
+                  </li>
+                ))}
+              </ul>
+              <p className="text-rose-300 font-semibold">
+                {pendingConfirm.scoredJudges.map((s) => s.code).join("、")}{" "}
+                已有評分紀錄，確定要減少席次並移除其評分嗎？此操作無法復原。
+              </p>
+            </div>
+
+            <div className="px-5 py-3.5 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                disabled={dispatching}
+                onClick={() => setPendingConfirm(null)}
+                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+              >
+                取消保留
+              </button>
+              <button
+                type="button"
+                disabled={dispatching}
+                onClick={() => executeDispatch(pendingConfirm.targetCount, true)}
+                className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold transition"
+              >
+                {dispatching ? "移除中..." : "確定減少並移除評分"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* 列印專用評審桌卡（透過 Portal 掛載於 body，僅於 @media print 顯示） */}
       {mounted &&

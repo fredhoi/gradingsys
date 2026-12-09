@@ -48,6 +48,31 @@ const ADMIN_DEMO_PASSWORD =
 
 const SESSION_STORAGE_KEY = "gradingsys_admin_session_v1";
 const DEMO_STORE_KEY = "gradingsys_demo_store_v1";
+const BONUS_PRESETS_CACHE_PREFIX = "gradingsys_bonus_presets_v1:";
+
+function readBonusPresetsCache(groupId: string): AdminBonusItem[] | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.localStorage.getItem(`${BONUS_PRESETS_CACHE_PREFIX}${groupId}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? (parsed as AdminBonusItem[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+function writeBonusPresetsCache(groupId: string, presets: AdminBonusItem[]): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(
+      `${BONUS_PRESETS_CACHE_PREFIX}${groupId}`,
+      JSON.stringify(presets)
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 export function isSupabaseConfigured(): boolean {
   return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
@@ -136,6 +161,8 @@ function createInitialDemoStore(): DemoStoreState {
         id: groupId,
         group_name: "示範組別 — 歌唱組",
         status: "draft",
+        judge_count: 3,
+        bonus_presets: [],
         settled_at: null,
         created_at: now,
         updated_at: now,
@@ -247,6 +274,11 @@ function readDemoStore(): DemoStoreState {
       return initial;
     }
     const parsed = JSON.parse(raw) as DemoStoreState;
+    parsed.groups = (parsed.groups ?? []).map((g) => ({
+      ...g,
+      judge_count: Number(g.judge_count ?? 0),
+      bonus_presets: Array.isArray(g.bonus_presets) ? g.bonus_presets : [],
+    }));
     parsed.participants = (parsed.participants ?? []).map((p) => ({
       ...p,
       admin_bonuses: Array.isArray(p.admin_bonuses) ? p.admin_bonuses : [],
@@ -411,8 +443,17 @@ export async function fetchGroupBundle(
     if (!group) {
       throw new Error("找不到指定的比賽組別。");
     }
+    const cachedPresets = readBonusPresetsCache(groupId);
+    const resolvedPresets = Array.isArray(group.bonus_presets) && group.bonus_presets.length > 0
+      ? group.bonus_presets
+      : (cachedPresets ?? (Array.isArray(group.bonus_presets) ? group.bonus_presets : []));
+
     return {
-      group,
+      group: {
+        ...group,
+        judge_count: Number(group.judge_count ?? 0),
+        bonus_presets: resolvedPresets,
+      },
       criteria: store.criteria
         .filter((c) => c.group_id === groupId)
         .sort((a, b) => a.sort_order - b.sort_order),
@@ -494,8 +535,23 @@ export async function fetchGroupBundle(
     throw new Error("找不到指定的比賽組別。");
   }
 
+  const rawGroup = groups[0];
+  const cachedPresets = readBonusPresetsCache(groupId);
+  const dbHasPresets = Array.isArray(rawGroup.bonus_presets);
+  const resolvedPresets =
+    dbHasPresets && (rawGroup.bonus_presets!.length > 0 || cachedPresets === null)
+      ? rawGroup.bonus_presets!
+      : (cachedPresets ?? []);
+  if (dbHasPresets && rawGroup.bonus_presets!.length > 0) {
+    writeBonusPresetsCache(groupId, rawGroup.bonus_presets!);
+  }
+
   return {
-    group: groups[0],
+    group: {
+      ...rawGroup,
+      judge_count: Number(rawGroup.judge_count ?? judges.length),
+      bonus_presets: resolvedPresets,
+    },
     criteria,
     specialAwards,
     participants: participants.map((p) => ({
@@ -544,6 +600,8 @@ export async function createGroupFromCsv(
       id: createUuid(),
       group_name: trimmedName,
       status: "draft",
+      judge_count: 0,
+      bonus_presets: [],
       settled_at: null,
       created_at: now,
       updated_at: now,
@@ -755,7 +813,8 @@ export async function removeSpecialAward(
 export async function dispatchAnonymousJudges(
   session: AdminSession,
   groupId: string,
-  judgeCount: number
+  judgeCount: number,
+  confirmDeleteScored = false
 ): Promise<GroupJudgeRow[]> {
   if (!Number.isInteger(judgeCount) || judgeCount < 1 || judgeCount > 50) {
     throw new Error("評審人數 N 須為 1 至 50 之間的整數。");
@@ -765,6 +824,7 @@ export async function dispatchAnonymousJudges(
     const num = String(idx + 1).padStart(2, "0");
     return `Judge-${num}`;
   });
+  const desiredSet = new Set(desiredCodes);
 
   if (session.mode === "demo") {
     const store = readDemoStore();
@@ -776,7 +836,19 @@ export async function dispatchAnonymousJudges(
     const existing = store.judges.filter((j) => j.group_id === groupId);
     const existingByCode = new Map(existing.map((j) => [j.judge_code, j]));
 
-    // 保留已存在且在 1..N 內的評審，新增缺少的席次
+    const excessJudges = existing.filter((j) => !desiredSet.has(j.judge_code));
+    const excessJudgeIds = new Set(excessJudges.map((j) => j.id));
+    const scoredExcessJudges = excessJudges.filter((j) =>
+      store.submissions.some(
+        (s) => s.group_id === groupId && s.judge_id === j.id
+      )
+    );
+
+    if (scoredExcessJudges.length > 0 && !confirmDeleteScored) {
+      const codes = scoredExcessJudges.map((j) => j.judge_code).join("、");
+      throw new Error(`${codes} 已有正式評分紀錄，需確認後方可移除。`);
+    }
+
     for (let i = 0; i < desiredCodes.length; i++) {
       const code = desiredCodes[i];
       if (!existingByCode.has(code)) {
@@ -800,25 +872,33 @@ export async function dispatchAnonymousJudges(
       }
     }
 
-    // 超出 N 且尚未評分的席次可移除；已有評分的席次改為保留不破壞歷史
-    const desiredSet = new Set(desiredCodes);
-    const submittedJudgeIds = new Set(
-      store.submissions.filter((s) => s.group_id === groupId).map((s) => s.judge_id)
-    );
+    if (excessJudgeIds.size > 0) {
+      const removedSubmissionIds = new Set(
+        store.submissions
+          .filter((s) => s.group_id === groupId && excessJudgeIds.has(s.judge_id))
+          .map((s) => s.id)
+      );
+      store.scoreItems = store.scoreItems.filter(
+        (si) => !removedSubmissionIds.has(si.submission_id)
+      );
+      store.submissions = store.submissions.filter(
+        (s) => !(s.group_id === groupId && excessJudgeIds.has(s.judge_id))
+      );
+      store.judges = store.judges.filter(
+        (j) => !(j.group_id === groupId && excessJudgeIds.has(j.id))
+      );
+    }
 
-    store.judges = store.judges.filter((j) => {
-      if (j.group_id !== groupId) return true;
-      if (desiredSet.has(j.judge_code)) return true;
-      return submittedJudgeIds.has(j.id);
-    });
-
+    group.judge_count = judgeCount;
+    group.updated_at = now;
     writeDemoStore(store);
+
     return store.judges
       .filter((j) => j.group_id === groupId)
       .sort((a, b) => a.judge_code.localeCompare(b.judge_code));
   }
 
-  // Supabase 模式：查詢現有席次並補齊缺少的 Judge-01..Judge-N
+  // Supabase 模式：查詢現有席次並補齊缺少的 Judge-01..Judge-N，同時移除多餘席次
   const existing = await supabaseRest<GroupJudgeRow[]>(
     session,
     `group_judges?group_id=eq.${encodeURIComponent(groupId)}&select=*`
@@ -842,10 +922,103 @@ export async function dispatchAnonymousJudges(
     });
   }
 
+  const excessJudges = existing.filter((j) => !desiredSet.has(j.judge_code));
+  if (excessJudges.length > 0) {
+    const excessIds = excessJudges.map((j) => j.id);
+    const submissions = await supabaseRest<Array<{ id: string; judge_id: string }>>(
+      session,
+      `score_submissions?group_id=eq.${encodeURIComponent(groupId)}&select=id,judge_id`
+    );
+    const scoredExcess = excessJudges.filter((j) =>
+      submissions.some((s) => s.judge_id === j.id)
+    );
+
+    if (scoredExcess.length > 0 && !confirmDeleteScored) {
+      const codes = scoredExcess.map((j) => j.judge_code).join("、");
+      throw new Error(`${codes} 已有正式評分紀錄，需確認後方可移除。`);
+    }
+
+    if (scoredExcess.length > 0) {
+      await supabaseRest<void>(session, "rpc/remove_group_judges", {
+        method: "POST",
+        body: JSON.stringify({
+          p_group_id: groupId,
+          p_judge_ids: excessIds,
+        }),
+      });
+    } else {
+      const idFilter = excessIds.map((id) => encodeURIComponent(id)).join(",");
+      await supabaseRest<void>(
+        session,
+        `group_judges?group_id=eq.${encodeURIComponent(groupId)}&id=in.(${idFilter})`,
+        { method: "DELETE" }
+      );
+    }
+  }
+
+  // 同步更新 competition_groups.judge_count（若舊資料庫尚未新增此欄位則忽略錯誤）
+  try {
+    await supabaseRest<void>(
+      session,
+      `competition_groups?id=eq.${encodeURIComponent(groupId)}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ judge_count: judgeCount }),
+      }
+    );
+  } catch {
+    // Graceful fallback if judge_count column hasn't been migrated yet
+  }
+
   return supabaseRest<GroupJudgeRow[]>(
     session,
     `group_judges?group_id=eq.${encodeURIComponent(groupId)}&select=*&order=judge_code.asc`
   );
+}
+
+export async function updateGroupBonusPresets(
+  session: AdminSession,
+  groupId: string,
+  presets: AdminBonusItem[]
+): Promise<AdminBonusItem[]> {
+  writeBonusPresetsCache(groupId, presets);
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到比賽組別。");
+    if (group.status === "settled") {
+      throw new Error("已結算組別不可變更常用加分項。");
+    }
+    group.bonus_presets = presets;
+    group.updated_at = new Date().toISOString();
+    writeDemoStore(store);
+    return presets;
+  }
+
+  try {
+    await supabaseRest<void>(
+      session,
+      `competition_groups?id=eq.${encodeURIComponent(groupId)}`,
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=minimal" },
+        body: JSON.stringify({ bonus_presets: presets }),
+      }
+    );
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (
+      !msg.toLowerCase().includes("bonus_presets") &&
+      !msg.toLowerCase().includes("schema cache") &&
+      !msg.toLowerCase().includes("column")
+    ) {
+      throw err;
+    }
+  }
+
+  return presets;
 }
 
 export async function updateGroupStatus(
