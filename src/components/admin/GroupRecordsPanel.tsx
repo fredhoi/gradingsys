@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Clock,
   FolderKanban,
+  GripVertical,
   Lock,
   Pencil,
   PlayCircle,
@@ -98,10 +99,27 @@ export function GroupRecordsPanel({
   const [refreshing, setRefreshing] = useState(false);
   const [reordering, setReordering] = useState(false);
   const [reorderError, setReorderError] = useState<string | null>(null);
+  const [draggingId, setDraggingId] = useState<string | null>(null);
+  const [dropTarget, setDropTarget] = useState<{
+    id: string;
+    position: "before" | "after";
+  } | null>(null);
   const [pendingAction, setPendingAction] =
     useState<PendingModalAction | null>(null);
   const [actionBusy, setActionBusy] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
+
+  const commitReorder = async (nextIds: string[]) => {
+    setReordering(true);
+    setReorderError(null);
+    try {
+      await onReorderGroups(nextIds);
+    } catch (err) {
+      setReorderError(err instanceof Error ? err.message : "調整組別順序失敗。");
+    } finally {
+      setReordering(false);
+    }
+  };
 
   const handleMove = async (index: number, direction: -1 | 1) => {
     const targetIndex = index + direction;
@@ -118,15 +136,74 @@ export function GroupRecordsPanel({
     nextIds[index] = nextIds[targetIndex];
     nextIds[targetIndex] = tmp;
 
-    setReordering(true);
-    setReorderError(null);
-    try {
-      await onReorderGroups(nextIds);
-    } catch (err) {
-      setReorderError(err instanceof Error ? err.message : "調整組別順序失敗。");
-    } finally {
-      setReordering(false);
+    await commitReorder(nextIds);
+  };
+
+  const handleDragStart = (
+    e: React.DragEvent<HTMLTableRowElement>,
+    groupId: string
+  ) => {
+    if (reordering || summaries.length <= 1) {
+      e.preventDefault();
+      return;
     }
+    setDraggingId(groupId);
+    setDropTarget(null);
+    e.dataTransfer.effectAllowed = "move";
+    e.dataTransfer.setData("text/plain", groupId);
+  };
+
+  const handleDragOverRow = (
+    e: React.DragEvent<HTMLTableRowElement>,
+    targetGroupId: string
+  ) => {
+    if (!draggingId || draggingId === targetGroupId) return;
+    e.preventDefault();
+    e.dataTransfer.dropEffect = "move";
+    const rect = e.currentTarget.getBoundingClientRect();
+    const position: "before" | "after" =
+      e.clientY - rect.top < rect.height / 2 ? "before" : "after";
+    setDropTarget((prev) =>
+      prev && prev.id === targetGroupId && prev.position === position
+        ? prev
+        : { id: targetGroupId, position }
+    );
+  };
+
+  const handleDropOnRow = async (
+    e: React.DragEvent<HTMLTableRowElement>,
+    targetGroupId: string
+  ) => {
+    e.preventDefault();
+    const sourceId = draggingId || e.dataTransfer.getData("text/plain");
+    const targetInfo = dropTarget;
+    setDraggingId(null);
+    setDropTarget(null);
+
+    if (!sourceId || sourceId === targetGroupId || reordering) return;
+
+    const currentIds = summaries.map((s) => s.group.id);
+    const withoutSource = currentIds.filter((id) => id !== sourceId);
+    if (withoutSource.length === currentIds.length) return;
+
+    const targetIndex = withoutSource.indexOf(targetGroupId);
+    if (targetIndex === -1) return;
+
+    const insertPos =
+      targetInfo && targetInfo.id === targetGroupId && targetInfo.position === "after"
+        ? targetIndex + 1
+        : targetIndex;
+
+    const nextIds = [...withoutSource];
+    nextIds.splice(insertPos, 0, sourceId);
+
+    if (nextIds.every((id, i) => id === currentIds[i])) return;
+    await commitReorder(nextIds);
+  };
+
+  const handleDragEnd = () => {
+    setDraggingId(null);
+    setDropTarget(null);
   };
 
   const handleRefresh = async () => {
@@ -266,23 +343,57 @@ export function GroupRecordsPanel({
                   {summaries.map((item, idx) => {
                     const { group } = item;
                     const isSelected = group.id === selectedGroupId;
+                    const isDragging = draggingId === group.id;
+                    const isDropBefore =
+                      dropTarget?.id === group.id &&
+                      dropTarget.position === "before" &&
+                      !isDragging;
+                    const isDropAfter =
+                      dropTarget?.id === group.id &&
+                      dropTarget.position === "after" &&
+                      !isDragging;
+                    const dropShadowClass = isDropBefore
+                      ? "[&>td]:shadow-[inset_0_3px_0_0_#38bdf8] bg-sky-950/25"
+                      : isDropAfter
+                        ? "[&>td]:shadow-[inset_0_-3px_0_0_#38bdf8] bg-sky-950/25"
+                        : "";
                     const badge = STATUS_BADGE[group.status];
 
                     return (
                       <tr
                         key={group.id}
+                        draggable={!reordering && summaries.length > 1}
+                        onDragStart={(e) => handleDragStart(e, group.id)}
+                        onDragOver={(e) => handleDragOverRow(e, group.id)}
+                        onDrop={(e) => {
+                          void handleDropOnRow(e, group.id);
+                        }}
+                        onDragEnd={handleDragEnd}
                         onClick={() => onSelectGroup(group.id)}
                         className={`cursor-pointer transition ${
-                          isSelected
-                            ? "bg-indigo-950/35 hover:bg-indigo-950/45"
-                            : "hover:bg-slate-900/60"
-                        }`}
+                          isDragging
+                            ? "opacity-45 ring-2 ring-indigo-400 bg-indigo-950/50"
+                            : isSelected
+                              ? "bg-indigo-950/35 hover:bg-indigo-950/45"
+                              : "hover:bg-slate-900/60"
+                        } ${dropShadowClass}`}
                       >
                         <td
                           className="px-3.5 py-3 whitespace-nowrap"
                           onClick={(e) => e.stopPropagation()}
                         >
                           <div className="inline-flex items-center gap-1.5">
+                            <span
+                              className={`inline-flex items-center justify-center p-1 rounded-md text-slate-400 hover:text-white transition ${
+                                summaries.length > 1 && !reordering
+                                  ? "cursor-grab active:cursor-grabbing"
+                                  : "opacity-30 cursor-not-allowed"
+                              }`}
+                              title="按住拖曳調整組別順序"
+                              aria-label={`拖曳排序 ${group.group_name}`}
+                            >
+                              <GripVertical className="w-4 h-4" />
+                            </span>
                             <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-slate-800 border border-slate-700 font-mono font-bold text-[11px] text-amber-300">
                               第 {idx + 1} 組
                             </span>

@@ -326,9 +326,43 @@ export function AdminDashboard() {
 
   const handleReorderGroups = async (orderedGroupIds: string[]) => {
     if (!session) return;
-    const reordered = await reorderCompetitionGroups(session, orderedGroupIds);
-    setGroups(reordered);
-    await loadGroupSummaries(session);
+
+    const prevGroups = groups;
+    const prevSummaries = groupSummaries;
+    const orderById = new Map(orderedGroupIds.map((id, idx) => [id, idx + 1]));
+
+    const optimisticGroups = [...prevGroups]
+      .map((g) => ({
+        ...g,
+        sort_order: orderById.get(g.id) ?? Number(g.sort_order ?? 0),
+      }))
+      .sort((a, b) => Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0));
+
+    const optimisticSummaries = [...prevSummaries]
+      .map((s) => ({
+        ...s,
+        group: {
+          ...s.group,
+          sort_order: orderById.get(s.group.id) ?? Number(s.group.sort_order ?? 0),
+        },
+      }))
+      .sort(
+        (a, b) =>
+          Number(a.group.sort_order ?? 0) - Number(b.group.sort_order ?? 0)
+      );
+
+    setGroups(optimisticGroups);
+    setGroupSummaries(optimisticSummaries);
+
+    try {
+      const reordered = await reorderCompetitionGroups(session, orderedGroupIds);
+      setGroups(reordered);
+      await loadGroupSummaries(session);
+    } catch (err) {
+      setGroups(prevGroups);
+      setGroupSummaries(prevSummaries);
+      throw err;
+    }
   };
 
   const handleDeleteParticipant = async (participantId: string) => {
