@@ -336,22 +336,22 @@ export function MonitoringAndSettlePanel({
         }
 
         return {
-          participantId: r.participant_code,
-          participantNumber: r.participant_code,
-          participantName: r.participant_name,
-          performanceItem: r.performance_item,
-          judgesBreakdown: r.judges_breakdown,
+          participantId: r.participant_code ?? "",
+          participantNumber: r.participant_code ?? "",
+          participantName: r.participant_name ?? "",
+          performanceItem: r.performance_item ?? "",
+          judgesBreakdown: r.judges_breakdown ?? "",
           judgeScoresBreakdown,
-          judgesAverage: r.judges_average ?? r.final_average,
+          judgesAverage: r.judges_average ?? r.final_average ?? null,
           criteriaAveragesBreakdown,
           adminBonusTotal: Number(r.admin_bonus_total ?? 0),
           adminBonusDetail: r.admin_bonus_detail ?? "",
           adminBonusesBreakdown,
           overtimePenalty:
             Number(r.overtime_penalty ?? 0) > 0 ? -Number(r.overtime_penalty) : 0,
-          finalAverage: r.final_average,
-          rank: r.rank_label,
-          awards: r.awards,
+          finalAverage: r.final_average ?? null,
+          rank: r.rank_label ?? "",
+          awards: r.awards ?? [],
           award: (r.awards ?? []).join("、"),
         };
       }

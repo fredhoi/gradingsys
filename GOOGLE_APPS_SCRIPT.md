@@ -35,26 +35,17 @@ await fetch(webhookUrl, {
 ```json
 {
   "action": "submit_score",
-  "data": {
-    "submittedAt": "2026-12-09T15:30:00.000Z",
-    "groupName": "歌唱組",
-    "judgeId": "Judge-01",
-    "judgeCode": "Judge-01",
-    "participantId": "A01",
-    "participantNumber": "A01",
-    "participantName": "王小明 / 3年2班",
-    "performanceItem": "自彈自唱《晴天》",
-    "scores": [
-      { "name": "技巧", "score": 92, "weight": 40 },
-      { "name": "創意", "score": 88, "weight": 30 },
-      { "name": "台風", "score": 90, "weight": 30 }
-    ],
-    "criteriaBreakdown": {
-      "[評分項] 技巧 (40%)": 92,
-      "[評分項] 創意 (30%)": 88,
-      "[評分項] 台風 (30%)": 90
-    },
-    "weightedTotal": 90.2
+  "submittedAt": "2026-12-09T15:30:00.000Z",
+  "groupName": "歌唱組",
+  "judgeCode": "Judge-01",
+  "participantNumber": "A01",
+  "participantName": "王小明 / 3年2班",
+  "performanceItem": "自彈自唱《晴天》",
+  "weightedTotal": 90.2,
+  "criteriaBreakdown": {
+    "[評分項] 技巧 (40%)": 92,
+    "[評分項] 創意 (30%)": 88,
+    "[評分項] 台風 (30%)": 90
   }
 }
 ```
@@ -63,6 +54,7 @@ await fetch(webhookUrl, {
 ```json
 {
   "action": "settle_group",
+  "settledAt": "2026-12-09T16:15:00.000Z",
   "groupName": "歌唱組",
   "results": [
     {
@@ -116,8 +108,11 @@ function doPost(e) {
     }
 
     if (payload.action === "submit_score") {
-      var d = payload.data || {};
-      var sheetName = d.groupName + "_評分明細";
+      var d =
+        payload.groupName !== undefined
+          ? payload
+          : payload.data || payload;
+      var sheetName = (d.groupName || "未分類") + "_評分明細";
 
       var criteriaBreakdown = d.criteriaBreakdown || {};
       if (Object.keys(criteriaBreakdown).length === 0 && Array.isArray(d.scores)) {
@@ -147,7 +142,7 @@ function doPost(e) {
         "參賽編號": d.participantNumber || d.participantId || "",
         "姓名/班級": d.participantName || "",
         "表演項目": d.performanceItem || "",
-        "加權總分": d.weightedTotal
+        "加權總分": d.weightedTotal !== undefined ? d.weightedTotal : 0
       };
 
       criteriaHeaders.forEach(function (key) {
@@ -190,7 +185,7 @@ function doPost(e) {
         settleSheet.clearContents();
       }
 
-      var now = new Date();
+      var now = payload.settledAt ? new Date(payload.settledAt) : new Date();
       var rows = [settleHeaders];
 
       results.forEach(function (r) {

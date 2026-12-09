@@ -3,6 +3,12 @@ import {
   type CriterionConfig,
   type CriterionScoreInput,
 } from "@/lib/scoringEngine";
+import {
+  buildSubmitScoreWebhookPayload,
+  resolveWebhookUrl,
+  saveWebhookUrl,
+  sendSubmitScoreWebhook,
+} from "@/lib/webhookClient";
 import type {
   CompetitionGroupRow,
   GroupCriterionRow,
@@ -41,7 +47,6 @@ export interface JudgeGroupBundle {
 
 const DEMO_SUBMISSIONS_PREFIX = "gradingsys_judge_demo_submissions_v1";
 const ADMIN_DEMO_STORE_KEY = "gradingsys_demo_store_v1";
-const WEBHOOK_STORAGE_KEY = "gradingsys_google_sheets_webhook_url";
 
 interface SharedDemoStoreState {
   groups: CompetitionGroupRow[];
@@ -87,21 +92,7 @@ export function isSupabaseConfigured(): boolean {
   return getSupabaseConfig() !== null;
 }
 
-export function resolveWebhookUrl(explicitUrl?: string | null): string {
-  if (explicitUrl && explicitUrl.trim()) {
-    return explicitUrl.trim();
-  }
-  const envUrl =
-    process.env.NEXT_PUBLIC_WEBHOOK_URL?.trim() ||
-    process.env.NEXT_PUBLIC_GOOGLE_SHEETS_WEBHOOK_URL?.trim();
-  if (envUrl) {
-    return envUrl;
-  }
-  if (typeof window !== "undefined") {
-    return window.localStorage.getItem(WEBHOOK_STORAGE_KEY)?.trim() ?? "";
-  }
-  return "";
-}
+export { resolveWebhookUrl, saveWebhookUrl };
 
 async function fetchWebhookUrlFromSupabase(): Promise<string> {
   try {
@@ -111,16 +102,6 @@ async function fetchWebhookUrlFromSupabase(): Promise<string> {
     return rows[0]?.value?.trim() ?? "";
   } catch {
     return "";
-  }
-}
-
-export function saveWebhookUrl(url: string): void {
-  if (typeof window === "undefined") return;
-  const trimmed = url.trim();
-  if (trimmed) {
-    window.localStorage.setItem(WEBHOOK_STORAGE_KEY, trimmed);
-  } else {
-    window.localStorage.removeItem(WEBHOOK_STORAGE_KEY);
   }
 }
 
@@ -823,58 +804,14 @@ export async function fetchJudgeGroupBundle(
 // Google Sheets 實時同步（規範第五條：嚴禁使用 application/json）
 // ----------------------------------------------------------------------------
 
-export function buildSubmitScoreWebhookPayload(params: {
-  submittedAt: string;
-  groupName: string;
-  judgeCode: string;
-  participantCode: string;
-  participantName: string;
-  performanceItem: string;
-  scoresWithWeights: Array<{ name: string; score: number; weight: number }>;
-  weightedTotal: number;
-}): SubmitScoreWebhookPayload {
-  const criteriaBreakdown: Record<string, number> = {};
-  for (const item of params.scoresWithWeights) {
-    criteriaBreakdown[`[評分項] ${item.name} (${item.weight}%)`] = item.score;
-  }
-
-  return {
-    action: "submit_score",
-    data: {
-      submittedAt: params.submittedAt,
-      groupName: params.groupName,
-      judgeId: params.judgeCode,
-      judgeCode: params.judgeCode,
-      participantId: params.participantCode,
-      participantNumber: params.participantCode,
-      participantName: params.participantName,
-      performanceItem: params.performanceItem,
-      scores: params.scoresWithWeights,
-      criteriaBreakdown,
-      weightedTotal: params.weightedTotal,
-    },
-  };
-}
+export { buildSubmitScoreWebhookPayload };
 
 export async function syncScoreToGoogleSheets(
   webhookUrl: string,
   payload: SubmitScoreWebhookPayload
 ): Promise<boolean> {
-  const trimmedUrl = webhookUrl.trim();
-  if (!trimmedUrl) return false;
-
-  try {
-    const res = await fetch(trimmedUrl, {
-      method: "POST",
-      headers: {
-        "Content-Type": "text/plain;charset=utf-8",
-      },
-      body: JSON.stringify(payload),
-    });
-    return res.ok;
-  } catch {
-    return false;
-  }
+  const result = await sendSubmitScoreWebhook(webhookUrl, payload);
+  return result.ok;
 }
 
 export interface SubmitJudgeScoreParams {

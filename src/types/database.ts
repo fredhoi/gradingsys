@@ -144,23 +144,14 @@ export interface TestWebhookPayload {
 
 export interface SubmitScoreWebhookPayload {
   action: "submit_score";
-  data: {
-    submittedAt: string;
-    groupName: string;
-    judgeId: string;
-    judgeCode: string;
-    participantId: string;
-    participantNumber: string;
-    participantName: string;
-    performanceItem: string;
-    scores: Array<{
-      name: string;
-      score: number;
-      weight: number;
-    }>;
-    criteriaBreakdown: Record<string, number>;
-    weightedTotal: number;
-  };
+  submittedAt: string;
+  groupName: string;
+  judgeCode: string;
+  participantNumber: string;
+  participantName: string;
+  performanceItem: string;
+  weightedTotal: number;
+  criteriaBreakdown: Record<string, number>;
 }
 
 export interface SettleGroupWebhookResultItem {
@@ -184,6 +175,7 @@ export interface SettleGroupWebhookResultItem {
 
 export interface SettleGroupWebhookPayload {
   action: "settle_group";
+  settledAt: string;
   groupName: string;
   results: SettleGroupWebhookResultItem[];
 }
