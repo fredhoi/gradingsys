@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useState } from "react";
 import {
   FolderPlus,
   Layers,
@@ -12,20 +12,25 @@ import {
   Wifi,
   WifiOff,
   Database,
+  RotateCcw,
 } from "lucide-react";
 import type { CompetitionGroupRow, GroupStatus } from "@/types/database";
 import type { AdminSession, RealtimeStatus } from "./supabaseAdminClient";
+import { AdminConfirmModal } from "./AdminConfirmModal";
 
 interface GroupSwitcherBarProps {
   session: AdminSession;
   groups: CompetitionGroupRow[];
   selectedGroupId: string | null;
   selectedGroup: CompetitionGroupRow | null;
+  submittedJudgeCount: number;
+  submittedScoreCount: number;
   realtimeStatus: RealtimeStatus;
   statusUpdating: boolean;
   onSelectGroup: (groupId: string) => void;
   onOpenCsvImport: () => void;
   onActivateGroup: () => void;
+  onRevertToDraft: () => Promise<void>;
   onLogout: () => void;
 }
 
@@ -55,14 +60,20 @@ export function GroupSwitcherBar({
   groups,
   selectedGroupId,
   selectedGroup,
+  submittedJudgeCount,
+  submittedScoreCount,
   realtimeStatus,
   statusUpdating,
   onSelectGroup,
   onOpenCsvImport,
   onActivateGroup,
+  onRevertToDraft,
   onLogout,
 }: GroupSwitcherBarProps) {
   const statusMeta = selectedGroup ? STATUS_META[selectedGroup.status] : null;
+  const [confirmRevertOpen, setConfirmRevertOpen] = useState(false);
+  const [reverting, setReverting] = useState(false);
+  const [revertError, setRevertError] = useState<string | null>(null);
 
   return (
     <header className="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-40 backdrop-blur">
@@ -161,6 +172,21 @@ export function GroupSwitcherBar({
             </button>
           )}
 
+          {selectedGroup?.status === "active" && (
+            <button
+              type="button"
+              disabled={statusUpdating || reverting}
+              onClick={() => {
+                setRevertError(null);
+                setConfirmRevertOpen(true);
+              }}
+              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/50 disabled:opacity-50 text-amber-200 text-xs font-semibold transition"
+            >
+              <RotateCcw className="w-4 h-4" />
+              取消開放評分（退回準備中）
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenCsvImport}
@@ -180,6 +206,60 @@ export function GroupSwitcherBar({
           </button>
         </div>
       </div>
+
+      {confirmRevertOpen && selectedGroup && (
+        <AdminConfirmModal
+          open
+          variant="warning"
+          title="取消開放評分（退回準備中）"
+          confirmLabel="確認退回準備中"
+          busy={reverting}
+          error={revertError}
+          description={
+            submittedScoreCount > 0 ? (
+              <>
+                組別{" "}
+                <strong className="text-white">
+                  「{selectedGroup.group_name}」
+                </strong>{" "}
+                目前已有{" "}
+                <strong className="text-amber-300">
+                  {submittedJudgeCount} 位評審
+                </strong>
+                送出評分（共 {submittedScoreCount} 筆）！
+              </>
+            ) : (
+              <>
+                確定要取消組別{" "}
+                <strong className="text-white">
+                  「{selectedGroup.group_name}」
+                </strong>{" "}
+                的開放評分狀態並退回「準備中」嗎？
+              </>
+            )
+          }
+          warningText={
+            submittedScoreCount > 0
+              ? `退回「準備中」將暫時關閉評審端入口，但已送出的評分紀錄會安全保留（若需歸零請使用「清空評分紀錄」）。確定要退回嗎？`
+              : "退回後評審端將暫時無法評分，您可重新調整評分項目與權重、參賽名單及評審席次。"
+          }
+          onCancel={() => !reverting && setConfirmRevertOpen(false)}
+          onConfirm={async () => {
+            setReverting(true);
+            setRevertError(null);
+            try {
+              await onRevertToDraft();
+              setConfirmRevertOpen(false);
+            } catch (err) {
+              setRevertError(
+                err instanceof Error ? err.message : "退回準備中失敗。"
+              );
+            } finally {
+              setReverting(false);
+            }
+          }}
+        />
+      )}
     </header>
   );
 }

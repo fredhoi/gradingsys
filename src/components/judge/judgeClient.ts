@@ -7,6 +7,7 @@ import type {
   CompetitionGroupRow,
   GroupCriterionRow,
   GroupJudgeRow,
+  GroupStatus,
   ParticipantRow,
   ScoreItemRow,
   ScoreSubmissionRow,
@@ -440,14 +441,150 @@ export async function fetchCompetitionGroups(
   if (!isSupabaseConfigured()) {
     const shared = readSharedDemoStore();
     if (shared) {
-      return shared.groups.filter((g) => g.status === "active" || g.status === "settled");
+      return [...shared.groups].sort(
+        (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+      );
     }
     return DEMO_GROUPS;
   }
 
   return supabaseRestRequest<CompetitionGroupRow[]>(
-    "competition_groups?status=in.(active,settled)&order=created_at.desc"
+    "competition_groups?select=*&order=created_at.desc"
   );
+}
+
+export async function fetchLatestGroupStatus(
+  groupId: string
+): Promise<GroupStatus | null> {
+  if (!isSupabaseConfigured()) {
+    const shared = readSharedDemoStore();
+    if (shared) {
+      return shared.groups.find((g) => g.id === groupId)?.status ?? null;
+    }
+    return DEMO_GROUPS.find((g) => g.id === groupId)?.status ?? null;
+  }
+
+  const rows = await supabaseRestRequest<Array<{ id: string; status: GroupStatus }>>(
+    `competition_groups?id=eq.${encodeURIComponent(groupId)}&select=id,status&limit=1`
+  );
+  return rows[0]?.status ?? null;
+}
+
+export function subscribeToJudgeGroupsRealtime(
+  onGroupsChange: () => void
+): () => void {
+  if (typeof window === "undefined") {
+    return () => {};
+  }
+
+  const handleVisibility = () => {
+    if (document.visibilityState === "visible") {
+      onGroupsChange();
+    }
+  };
+  const handleFocus = () => {
+    onGroupsChange();
+  };
+
+  window.addEventListener("focus", handleFocus);
+  document.addEventListener("visibilitychange", handleVisibility);
+
+  if (!isSupabaseConfigured()) {
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === ADMIN_DEMO_STORE_KEY) {
+        onGroupsChange();
+      }
+    };
+    window.addEventListener("storage", handleStorage);
+    const pollTimer = setInterval(onGroupsChange, 5000);
+    return () => {
+      window.removeEventListener("focus", handleFocus);
+      document.removeEventListener("visibilitychange", handleVisibility);
+      window.removeEventListener("storage", handleStorage);
+      clearInterval(pollTimer);
+    };
+  }
+
+  const cfg = getSupabaseConfig()!;
+  const wsBase = cfg.url.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+  const wsUrl = `${wsBase}/realtime/v1/websocket?apikey=${encodeURIComponent(
+    cfg.anonKey
+  )}&vsn=1.0.0`;
+
+  let closed = false;
+  let ws: WebSocket | null = null;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let refCounter = 1;
+  const fallbackPollTimer = setInterval(onGroupsChange, 10000);
+
+  try {
+    ws = new WebSocket(wsUrl);
+  } catch {
+    ws = null;
+  }
+
+  if (ws) {
+    ws.onopen = () => {
+      if (closed || !ws || ws.readyState !== WebSocket.OPEN) return;
+      const ref = String(refCounter++);
+      ws.send(
+        JSON.stringify({
+          topic: "realtime:public:competition_groups",
+          event: "phx_join",
+          payload: {
+            config: {
+              broadcast: { self: false },
+              presence: { key: "" },
+              postgres_changes: [
+                {
+                  event: "*",
+                  schema: "public",
+                  table: "competition_groups",
+                },
+              ],
+            },
+            access_token: cfg.anonKey,
+          },
+          ref,
+        })
+      );
+
+      heartbeatTimer = setInterval(() => {
+        if (ws && ws.readyState === WebSocket.OPEN) {
+          ws.send(
+            JSON.stringify({
+              topic: "phoenix",
+              event: "heartbeat",
+              payload: {},
+              ref: String(refCounter++),
+            })
+          );
+        }
+      }, 25000);
+    };
+
+    ws.onmessage = (event) => {
+      try {
+        const msg = JSON.parse(event.data);
+        if (msg.event === "postgres_changes") {
+          onGroupsChange();
+        }
+      } catch {
+        // Ignore malformed frames
+      }
+    };
+  }
+
+  return () => {
+    closed = true;
+    window.removeEventListener("focus", handleFocus);
+    document.removeEventListener("visibilitychange", handleVisibility);
+    clearInterval(fallbackPollTimer);
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      ws.close();
+    }
+  };
 }
 
 export async function fetchJudgeGroupBundle(
@@ -692,8 +829,20 @@ export async function submitAndLockScore(
   const { group, criteria, participant, judgeCode, scoresByCriterionId, webhookUrl } =
     params;
 
-  if (group.status !== "active") {
+  // 送出前二次檢查組別最新狀態，防止管理員退回準備中後仍寫入
+  const latestStatus = await fetchLatestGroupStatus(group.id);
+  if (latestStatus === "draft") {
+    throw new Error("目前組別已暫停開放評分（準備中），暫時無法送出成績");
+  }
+  if (latestStatus !== null && latestStatus !== "active") {
     throw new Error("此組別目前非開放評分狀態，無法送出評分。");
+  }
+  if (group.status !== "active") {
+    throw new Error(
+      group.status === "draft"
+        ? "目前組別已暫停開放評分（準備中），暫時無法送出成績"
+        : "此組別目前非開放評分狀態，無法送出評分。"
+    );
   }
 
   const engineCriteria: CriterionConfig[] = criteria.map((c) => ({

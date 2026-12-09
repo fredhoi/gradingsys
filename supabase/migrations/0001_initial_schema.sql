@@ -354,10 +354,6 @@ BEGIN
     RAISE EXCEPTION 'Criteria cannot be modified once group (%) is %', v_group_id, v_group_status;
   END IF;
 
-  IF EXISTS (SELECT 1 FROM public.score_submissions ss WHERE ss.group_id = v_group_id) THEN
-    RAISE EXCEPTION 'Criteria cannot be modified after scores have been submitted for group (%)', v_group_id;
-  END IF;
-
   RETURN coalesce(NEW, OLD);
 END;
 $$;
@@ -554,6 +550,11 @@ AS $$
 DECLARE
   v_item jsonb;
   v_idx integer := 0;
+  v_name text;
+  v_weight numeric(5,2);
+  v_sort integer;
+  v_keep_names text[] := ARRAY[]::text[];
+  v_existing_id uuid;
 BEGIN
   IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
     RAISE EXCEPTION 'Only competition admins can configure criteria';
@@ -563,17 +564,54 @@ BEGIN
     RAISE EXCEPTION 'Criteria must be a non-empty JSON array';
   END IF;
 
-  DELETE FROM public.group_criteria gc WHERE gc.group_id = p_group_id;
+  FOR v_item IN SELECT * FROM jsonb_array_elements(p_criteria)
+  LOOP
+    v_name := btrim(v_item ->> 'name');
+    v_keep_names := array_append(v_keep_names, v_name);
+  END LOOP;
+
+  IF EXISTS (
+    SELECT 1
+    FROM public.group_criteria gc
+    JOIN public.score_items si ON si.criterion_id = gc.id AND si.group_id = gc.group_id
+    WHERE gc.group_id = p_group_id
+      AND NOT (gc.name = ANY(v_keep_names))
+  ) THEN
+    RAISE EXCEPTION '已有評審對欲移除的評分項目送出分數，請先執行「清空評分紀錄」後再刪除該項目。';
+  END IF;
+
+  DELETE FROM public.special_awards sa
+  WHERE sa.group_id = p_group_id
+    AND sa.criterion_id IN (
+      SELECT gc.id
+      FROM public.group_criteria gc
+      WHERE gc.group_id = p_group_id
+        AND NOT (gc.name = ANY(v_keep_names))
+    );
+
+  DELETE FROM public.group_criteria gc
+  WHERE gc.group_id = p_group_id
+    AND NOT (gc.name = ANY(v_keep_names));
 
   FOR v_item IN SELECT * FROM jsonb_array_elements(p_criteria)
   LOOP
-    INSERT INTO public.group_criteria (group_id, name, weight, sort_order)
-    VALUES (
-      p_group_id,
-      btrim(v_item ->> 'name'),
-      (v_item ->> 'weight')::numeric(5,2),
-      coalesce((v_item ->> 'sort_order')::integer, v_idx)
-    );
+    v_name := btrim(v_item ->> 'name');
+    v_weight := (v_item ->> 'weight')::numeric(5,2);
+    v_sort := coalesce((v_item ->> 'sort_order')::integer, v_idx);
+
+    SELECT gc.id INTO v_existing_id
+      FROM public.group_criteria gc
+      WHERE gc.group_id = p_group_id AND gc.name = v_name;
+
+    IF v_existing_id IS NOT NULL THEN
+      UPDATE public.group_criteria gc
+      SET weight = v_weight, sort_order = v_sort
+      WHERE gc.id = v_existing_id;
+    ELSE
+      INSERT INTO public.group_criteria (group_id, name, weight, sort_order)
+      VALUES (p_group_id, v_name, v_weight, v_sort);
+    END IF;
+
     v_idx := v_idx + 1;
   END LOOP;
 

@@ -22,6 +22,7 @@ import type {
   ParticipantRow,
 } from "@/types/database";
 import {
+  fetchLatestGroupStatus,
   submitAndLockScore,
   type LockedSubmissionView,
 } from "./judgeClient";
@@ -81,6 +82,8 @@ export function ScoringForm({
   });
 
   const [modalOpen, setModalOpen] = useState(false);
+  const [checkingStatus, setCheckingStatus] = useState(false);
+  const [preSubmitError, setPreSubmitError] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -162,10 +165,31 @@ export function ScoringForm({
     setRawInputs((prev) => ({ ...prev, [criterionId]: String(next) }));
   };
 
-  const handleOpenConfirm = () => {
-    if (isReadOnly || !parsedState.allValid || !engineResult) return;
+  const handleOpenConfirm = async () => {
+    if (isReadOnly || !parsedState.allValid || !engineResult || checkingStatus) {
+      return;
+    }
     setSubmitError(null);
-    setModalOpen(true);
+    setPreSubmitError(null);
+    setCheckingStatus(true);
+    try {
+      const latestStatus = await fetchLatestGroupStatus(group.id);
+      if (latestStatus === "draft") {
+        setPreSubmitError("目前組別已暫停開放評分（準備中），暫時無法送出成績");
+        return;
+      }
+      if (latestStatus !== null && latestStatus !== "active") {
+        setPreSubmitError("此組別目前非開放評分狀態，暫時無法送出成績。");
+        return;
+      }
+      setModalOpen(true);
+    } catch (err) {
+      setPreSubmitError(
+        err instanceof Error ? err.message : "無法確認組別狀態，請稍後再試。"
+      );
+    } finally {
+      setCheckingStatus(false);
+    }
   };
 
   const handleConfirmSubmit = async () => {
@@ -291,8 +315,34 @@ export function ScoringForm({
           <div className="rounded-2xl bg-slate-100 border border-slate-300 p-4 flex items-center gap-3 text-slate-700">
             <Lock className="w-5 h-5 shrink-0 text-slate-500" />
             <span className="text-sm font-semibold">
-              此組別已結算鎖定，僅供檢視，無法新增評分。
+              {group.status === "draft"
+                ? "此組別目前處於『準備中』狀態，尚未開放評分，請等候管理員通知。"
+                : "此組別已結算鎖定，僅供檢視，無法新增評分。"}
             </span>
+          </div>
+        )}
+
+        {preSubmitError && (
+          <div
+            role="alert"
+            className="rounded-2xl bg-rose-50 border-2 border-rose-300 p-4 flex items-start justify-between gap-3 text-rose-900 shadow-xs"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertCircle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
+              <div>
+                <div className="text-sm font-bold">{preSubmitError}</div>
+                <p className="text-xs text-rose-700 mt-1">
+                  管理員已暫停此組別評分或狀態已變更，請返回組別畫面等候開放通知。
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={onBack}
+              className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold shrink-0 cursor-pointer"
+            >
+              返回等待畫面
+            </button>
           </div>
         )}
 
@@ -448,12 +498,19 @@ export function ScoringForm({
           ) : (
             <button
               type="button"
-              onClick={handleOpenConfirm}
-              disabled={isReadOnly || !parsedState.allValid || !engineResult}
+              onClick={() => {
+                void handleOpenConfirm();
+              }}
+              disabled={
+                isReadOnly ||
+                !parsedState.allValid ||
+                !engineResult ||
+                checkingStatus
+              }
               className="h-12 px-6 sm:px-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-base flex items-center justify-center gap-2 shadow-sm disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
             >
               <Send className="w-4 h-4" />
-              <span>確認送出</span>
+              <span>{checkingStatus ? "檢查組別狀態..." : "確認送出"}</span>
             </button>
           )}
         </div>

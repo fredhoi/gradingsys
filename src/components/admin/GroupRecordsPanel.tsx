@@ -26,6 +26,8 @@ interface GroupRecordsPanelProps {
   loading?: boolean;
   onRefresh: () => Promise<void>;
   onSelectGroup: (groupId: string) => void;
+  onActivateGroup: (groupId: string) => Promise<void>;
+  onRevertToDraft: (groupId: string) => Promise<void>;
   onDeleteGroup: (groupId: string) => Promise<void>;
   onResetGroupScores: (groupId: string) => Promise<void>;
   onRenameGroup: (groupId: string, newName: string) => Promise<void>;
@@ -36,6 +38,8 @@ type PendingModalAction =
   | { type: "delete"; summary: GroupRecordSummary }
   | { type: "reset"; summary: GroupRecordSummary }
   | { type: "unlock"; summary: GroupRecordSummary }
+  | { type: "revert"; summary: GroupRecordSummary }
+  | { type: "activate"; summary: GroupRecordSummary }
   | { type: "rename"; summary: GroupRecordSummary; nameInput: string };
 
 const STATUS_BADGE: Record<
@@ -79,6 +83,8 @@ export function GroupRecordsPanel({
   loading = false,
   onRefresh,
   onSelectGroup,
+  onActivateGroup,
+  onRevertToDraft,
   onDeleteGroup,
   onResetGroupScores,
   onRenameGroup,
@@ -111,6 +117,10 @@ export function GroupRecordsPanel({
         await onResetGroupScores(pendingAction.summary.group.id);
       } else if (pendingAction.type === "unlock") {
         await onUnlockSettlement(pendingAction.summary.group.id);
+      } else if (pendingAction.type === "revert") {
+        await onRevertToDraft(pendingAction.summary.group.id);
+      } else if (pendingAction.type === "activate") {
+        await onActivateGroup(pendingAction.summary.group.id);
       } else if (pendingAction.type === "rename") {
         await onRenameGroup(
           pendingAction.summary.group.id,
@@ -295,6 +305,34 @@ export function GroupRecordsPanel({
                               改名
                             </button>
 
+                            {group.status === "draft" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openModal({ type: "activate", summary: item })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-600/20 hover:bg-emerald-600/35 border border-emerald-500/30 text-emerald-200 text-[11px] font-semibold transition"
+                                title="開放此組別評分"
+                              >
+                                <PlayCircle className="w-3 h-3" />
+                                開放評分
+                              </button>
+                            )}
+
+                            {group.status === "active" && (
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  openModal({ type: "revert", summary: item })
+                                }
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/40 text-amber-200 text-[11px] font-semibold transition"
+                                title="取消開放評分並退回準備中"
+                              >
+                                <RotateCcw className="w-3 h-3" />
+                                取消開放評分（退回準備中）
+                              </button>
+                            )}
+
                             {group.status === "settled" && (
                               <button
                                 type="button"
@@ -409,6 +447,70 @@ export function GroupRecordsPanel({
             </>
           }
           warningText="解除結算後，組別狀態將恢復為「進行中」，並清除已產生的結算榜單快照以便修正名單、行政加減分或退回評審重評；修正完成後可再次執行結算。"
+          onCancel={() => !actionBusy && setPendingAction(null)}
+          onConfirm={handleConfirmAction}
+        />
+      )}
+
+      {pendingAction?.type === "activate" && (
+        <AdminConfirmModal
+          open
+          variant="primary"
+          title="確認開放組別評分"
+          confirmLabel="確認開放評分"
+          busy={actionBusy}
+          error={actionError}
+          description={
+            <>
+              確定要將組別{" "}
+              <strong className="text-white">
+                「{pendingAction.summary.group.group_name}」
+              </strong>{" "}
+              切換為「開放評分中」嗎？
+            </>
+          }
+          warningText="開放後，評審端將可進入該組別進行正式評分；評分項目與權重將在開放期間自動鎖定。"
+          onCancel={() => !actionBusy && setPendingAction(null)}
+          onConfirm={handleConfirmAction}
+        />
+      )}
+
+      {pendingAction?.type === "revert" && (
+        <AdminConfirmModal
+          open
+          variant="warning"
+          title="取消開放評分（退回準備中）"
+          confirmLabel="確認退回準備中"
+          busy={actionBusy}
+          error={actionError}
+          description={
+            pendingAction.summary.submittedScoreCount > 0 ? (
+              <>
+                組別{" "}
+                <strong className="text-white">
+                  「{pendingAction.summary.group.group_name}」
+                </strong>{" "}
+                目前已有{" "}
+                <strong className="text-amber-300">
+                  {pendingAction.summary.submittedJudgeCount} 位評審
+                </strong>
+                送出評分（共 {pendingAction.summary.submittedScoreCount} 筆）！
+              </>
+            ) : (
+              <>
+                確定要取消組別{" "}
+                <strong className="text-white">
+                  「{pendingAction.summary.group.group_name}」
+                </strong>{" "}
+                的開放評分並退回「準備中」嗎？
+              </>
+            )
+          }
+          warningText={
+            pendingAction.summary.submittedScoreCount > 0
+              ? "退回「準備中」將暫時關閉評審端入口，但已送出的評分紀錄會安全保留（若需歸零請使用「清空評分紀錄」）。確定要退回嗎？"
+              : "退回後評審端將暫時無法評分，您可重新調整評分項目與權重、參賽名單及評審席次。"
+          }
           onCancel={() => !actionBusy && setPendingAction(null)}
           onConfirm={handleConfirmAction}
         />

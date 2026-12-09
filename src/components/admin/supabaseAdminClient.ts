@@ -39,6 +39,7 @@ export interface GroupRecordSummary {
   participantCount: number;
   judgeSeatCount: number;
   completedJudgeCount: number;
+  submittedJudgeCount: number;
   submittedScoreCount: number;
 }
 
@@ -1343,6 +1344,7 @@ export async function fetchGroupRecordSummaries(
         participantCount: pCount,
         judgeSeatCount: activeJudges.length || Number(group.judge_count ?? 0),
         completedJudgeCount: completedCount,
+        submittedJudgeCount: new Set(groupSubs.map((s) => s.judge_id)).size,
         submittedScoreCount: groupSubs.length,
       };
     });
@@ -1361,10 +1363,10 @@ export async function fetchGroupRecordSummaries(
       session,
       "judge_group_progress?select=judge_id,group_id,status,total_participants,scored_count"
     ).catch(() => [] as JudgeGroupProgressRow[]),
-    supabaseRest<Array<{ id: string; group_id: string }>>(
+    supabaseRest<Array<{ id: string; group_id: string; judge_id: string }>>(
       session,
-      "score_submissions?select=id,group_id"
-    ).catch(() => [] as Array<{ id: string; group_id: string }>),
+      "score_submissions?select=id,group_id,judge_id"
+    ).catch(() => [] as Array<{ id: string; group_id: string; judge_id: string }>),
   ]);
 
   const participantsByGroup = new Map<string, number>();
@@ -1373,8 +1375,12 @@ export async function fetchGroupRecordSummaries(
   }
 
   const submissionsByGroup = new Map<string, number>();
+  const submittedJudgesByGroup = new Map<string, Set<string>>();
   for (const s of submissions) {
     submissionsByGroup.set(s.group_id, (submissionsByGroup.get(s.group_id) ?? 0) + 1);
+    const set = submittedJudgesByGroup.get(s.group_id) ?? new Set<string>();
+    set.add(s.judge_id);
+    submittedJudgesByGroup.set(s.group_id, set);
   }
 
   const judgesByGroup = new Map<string, JudgeGroupProgressRow[]>();
@@ -1399,6 +1405,7 @@ export async function fetchGroupRecordSummaries(
       participantCount: pCount,
       judgeSeatCount: gJudges.length || Number(group.judge_count ?? 0),
       completedJudgeCount: completedCount,
+      submittedJudgeCount: submittedJudgesByGroup.get(group.id)?.size ?? 0,
       submittedScoreCount: submissionsByGroup.get(group.id) ?? 0,
     };
   });

@@ -176,16 +176,39 @@ export function AdminDashboard() {
     await loadBundle(session, created.id);
   };
 
-  const handleActivateGroup = async () => {
-    if (!session || !selectedGroupId) return;
+  const handleActivateGroup = async (targetGroupId?: string) => {
+    const groupId = targetGroupId ?? selectedGroupId;
+    if (!session || !groupId) return;
     setStatusUpdating(true);
     setGlobalError(null);
     try {
-      await updateGroupStatus(session, selectedGroupId, "active");
-      await loadGroupsAndSelect(session, selectedGroupId);
-      await loadBundle(session, selectedGroupId);
+      await updateGroupStatus(session, groupId, "active");
+      await loadGroupsAndSelect(session, selectedGroupId ?? groupId);
+      if (groupId === selectedGroupId) {
+        await loadBundle(session, groupId);
+      }
     } catch (err) {
-      setGlobalError(err instanceof Error ? err.message : "無法開放組別評分。");
+      const msg = err instanceof Error ? err.message : "無法開放組別評分。";
+      if (targetGroupId) {
+        throw new Error(msg);
+      }
+      setGlobalError(msg);
+    } finally {
+      setStatusUpdating(false);
+    }
+  };
+
+  const handleRevertToDraft = async (targetGroupId?: string) => {
+    const groupId = targetGroupId ?? selectedGroupId;
+    if (!session || !groupId) return;
+    setStatusUpdating(true);
+    setGlobalError(null);
+    try {
+      await updateGroupStatus(session, groupId, "draft");
+      await loadGroupsAndSelect(session, selectedGroupId ?? groupId);
+      if (groupId === selectedGroupId) {
+        await loadBundle(session, groupId);
+      }
     } finally {
       setStatusUpdating(false);
     }
@@ -351,6 +374,17 @@ export function AdminDashboard() {
   const selectedGroup =
     groups.find((g) => g.id === selectedGroupId) ?? bundle?.group ?? null;
 
+  const selectedSummary =
+    groupSummaries.find((s) => s.group.id === selectedGroupId) ?? null;
+  const selectedSubmittedScoreCount =
+    bundle && bundle.group.id === selectedGroupId
+      ? bundle.submissions.length
+      : (selectedSummary?.submittedScoreCount ?? 0);
+  const selectedSubmittedJudgeCount =
+    bundle && bundle.group.id === selectedGroupId
+      ? new Set(bundle.submissions.map((s) => s.judge_id)).size
+      : (selectedSummary?.submittedJudgeCount ?? 0);
+
   return (
     <div className="min-h-screen bg-slate-950 text-slate-100">
       <GroupSwitcherBar
@@ -358,11 +392,16 @@ export function AdminDashboard() {
         groups={groups}
         selectedGroupId={selectedGroupId}
         selectedGroup={selectedGroup}
+        submittedJudgeCount={selectedSubmittedJudgeCount}
+        submittedScoreCount={selectedSubmittedScoreCount}
         realtimeStatus={realtimeStatus}
         statusUpdating={statusUpdating}
         onSelectGroup={setSelectedGroupId}
         onOpenCsvImport={() => setShowCsvModal(true)}
-        onActivateGroup={handleActivateGroup}
+        onActivateGroup={() => {
+          void handleActivateGroup();
+        }}
+        onRevertToDraft={() => handleRevertToDraft()}
         onLogout={handleLogout}
       />
 
@@ -380,6 +419,8 @@ export function AdminDashboard() {
           loading={loadingSummaries}
           onRefresh={() => loadGroupsAndSelect(session, selectedGroupId ?? undefined)}
           onSelectGroup={setSelectedGroupId}
+          onActivateGroup={(gid) => handleActivateGroup(gid)}
+          onRevertToDraft={(gid) => handleRevertToDraft(gid)}
           onDeleteGroup={handleDeleteGroup}
           onResetGroupScores={handleResetGroupScores}
           onRenameGroup={handleRenameGroup}

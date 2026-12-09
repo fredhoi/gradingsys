@@ -20,6 +20,7 @@ import {
   isSupabaseConfigured,
   resolveWebhookUrl,
   saveWebhookUrl,
+  subscribeToJudgeGroupsRealtime,
   type JudgeGroupBundle,
   type LockedSubmissionView,
 } from "./judgeClient";
@@ -78,40 +79,56 @@ export function JudgeWorkspace() {
     setHydrated(true);
   }, [queryJudge, queryWebhook]);
 
-  const loadGroups = useCallback(async (code: string) => {
-    if (!code) return;
-    setLoadingGroups(true);
-    setErrorMsg(null);
-    try {
-      const list = await fetchCompetitionGroups(code);
-      setGroups(list);
+  const loadGroups = useCallback(
+    async (code: string, options?: { silent?: boolean }) => {
+      if (!code) return;
+      if (!options?.silent) {
+        setLoadingGroups(true);
+      }
+      setErrorMsg(null);
+      try {
+        const list = await fetchCompetitionGroups(code);
+        setGroups(list);
 
-      setSelectedGroupId((prev) => {
-        if (prev && list.some((g) => g.id === prev)) return prev;
-        if (queryGroup) {
-          const matched = list.find(
-            (g) =>
-              g.id === queryGroup ||
-              g.group_name.toLowerCase() === queryGroup.toLowerCase()
+        setSelectedGroupId((prev) => {
+          if (prev && list.some((g) => g.id === prev)) return prev;
+          if (queryGroup) {
+            const matched = list.find(
+              (g) =>
+                g.id === queryGroup ||
+                g.group_name.toLowerCase() === queryGroup.toLowerCase()
+            );
+            if (matched) return matched.id;
+          }
+          const firstActive = list.find((g) => g.status === "active");
+          return firstActive?.id ?? list[0]?.id ?? "";
+        });
+      } catch (err) {
+        if (!options?.silent) {
+          setErrorMsg(
+            err instanceof Error ? err.message : "無法載入比賽組別，請稍後再試。"
           );
-          if (matched) return matched.id;
         }
-        const firstActive = list.find((g) => g.status === "active");
-        return firstActive?.id ?? list[0]?.id ?? "";
-      });
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : "無法載入比賽組別，請稍後再試。"
-      );
-    } finally {
-      setLoadingGroups(false);
-    }
-  }, [queryGroup]);
+      } finally {
+        if (!options?.silent) {
+          setLoadingGroups(false);
+        }
+      }
+    },
+    [queryGroup]
+  );
 
   useEffect(() => {
-    if (hydrated && judgeCode) {
-      void loadGroups(judgeCode);
-    }
+    if (!hydrated || !judgeCode) return;
+    void loadGroups(judgeCode);
+
+    const unsubscribe = subscribeToJudgeGroupsRealtime(() => {
+      void loadGroups(judgeCode, { silent: true });
+    });
+
+    return () => {
+      unsubscribe();
+    };
   }, [hydrated, judgeCode, loadGroups]);
 
   const selectedGroup = useMemo(
@@ -140,11 +157,19 @@ export function JudgeWorkspace() {
   );
 
   useEffect(() => {
-    if (selectedGroup && judgeCode) {
-      void loadBundle(selectedGroup, judgeCode);
-    } else {
+    if (!selectedGroup || !judgeCode) {
       setBundle(null);
+      return;
     }
+
+    if (selectedGroup.status === "draft") {
+      setSelectedParticipantId(null);
+      setBundle(null);
+      setErrorMsg(null);
+      return;
+    }
+
+    void loadBundle(selectedGroup, judgeCode);
   }, [selectedGroup, judgeCode, loadBundle]);
 
   const handleEnterJudge = (code: string) => {
@@ -227,8 +252,13 @@ export function JudgeWorkspace() {
     return <JudgeEntryGate onEnter={handleEnterJudge} />;
   }
 
-  // If a participant is selected, render the ScoringForm with sticky anti-error banner
-  if (selectedParticipant && bundle) {
+  // If a participant is selected and group is not draft, render the ScoringForm with sticky anti-error banner
+  if (
+    selectedParticipant &&
+    bundle &&
+    selectedGroup &&
+    selectedGroup.status !== "draft"
+  ) {
     return (
       <ScoringForm
         key={selectedParticipant.id}
@@ -282,10 +312,9 @@ export function JudgeWorkspace() {
             <button
               type="button"
               onClick={() => {
-                if (selectedGroup) {
+                void loadGroups(judgeCode);
+                if (selectedGroup && selectedGroup.status !== "draft") {
                   void loadBundle(selectedGroup, judgeCode);
-                } else {
-                  void loadGroups(judgeCode);
                 }
               }}
               aria-label="重新整理"
@@ -334,19 +363,23 @@ export function JudgeWorkspace() {
                 className={`px-2.5 py-0.5 rounded-full text-xs font-bold ${
                   selectedGroup.status === "active"
                     ? "bg-emerald-100 text-emerald-800"
-                    : "bg-slate-200 text-slate-700"
+                    : selectedGroup.status === "draft"
+                      ? "bg-amber-100 text-amber-800"
+                      : "bg-slate-200 text-slate-700"
                 }`}
               >
                 {selectedGroup.status === "active"
                   ? "開放評分中"
-                  : "已結算鎖定（僅供檢視）"}
+                  : selectedGroup.status === "draft"
+                    ? "準備中（尚未開放）"
+                    : "已結算鎖定（僅供檢視）"}
               </span>
             )}
           </div>
 
           {groups.length === 0 && !loadingGroups ? (
             <div className="text-sm text-slate-500 py-2">
-              目前尚無開放評分的比賽組別，請等待管理員開啟組別。
+              目前尚無比賽組別，請等待管理員建立並開啟組別。
             </div>
           ) : (
             <select
@@ -361,7 +394,11 @@ export function JudgeWorkspace() {
               {groups.map((g) => (
                 <option key={g.id} value={g.id}>
                   {g.group_name}{" "}
-                  {g.status === "active" ? "（開放評分中）" : "（已結算）"}
+                  {g.status === "active"
+                    ? "（開放評分中）"
+                    : g.status === "draft"
+                      ? "（準備中）"
+                      : "（已結算）"}
                 </option>
               ))}
             </select>
@@ -386,6 +423,36 @@ export function JudgeWorkspace() {
             </div>
           )}
         </section>
+
+        {/* Draft / Preparing Waiting Banner */}
+        {selectedGroup && selectedGroup.status === "draft" && (
+          <section
+            role="status"
+            className="bg-amber-50 border-2 border-amber-300 rounded-2xl p-6 text-center space-y-3 shadow-xs"
+          >
+            <div className="inline-flex items-center justify-center w-12 h-12 rounded-2xl bg-amber-100 text-amber-700 mx-auto">
+              <Clock className="w-6 h-6" />
+            </div>
+            <h2 className="text-lg font-bold text-amber-950">
+              {selectedGroup.group_name} — 準備中
+            </h2>
+            <p className="text-sm sm:text-base font-semibold text-amber-900">
+              此組別目前處於『準備中』狀態，尚未開放評分，請等候管理員通知。
+            </p>
+            <div>
+              <button
+                type="button"
+                onClick={() => void loadGroups(judgeCode)}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs sm:text-sm font-bold transition cursor-pointer"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 ${loadingGroups ? "animate-spin" : ""}`}
+                />
+                重新檢查開放狀態
+              </button>
+            </div>
+          </section>
+        )}
 
         {/* Progress Card */}
         {bundle && (
