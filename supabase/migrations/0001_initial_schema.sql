@@ -999,3 +999,21 @@ BEGIN
   END IF;
 END
 $$;
+
+-- ----------------------------------------------------------------------------
+-- 15. 明確授與 PostgREST 角色（anon / authenticated / service_role）資料表、序列與函式權限
+--     確保未登入 Supabase Auth 的管理端（anon key）與匿名評審皆不發生 permission denied
+--     註：RLS 政策與防竄改 Triggers 仍維持全面生效
+-- ----------------------------------------------------------------------------
+GRANT USAGE ON SCHEMA public TO anon, authenticated, service_role;
+
+GRANT ALL PRIVILEGES ON ALL TABLES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public TO anon, authenticated, service_role;
+GRANT ALL PRIVILEGES ON ALL ROUTINES IN SCHEMA public TO anon, authenticated, service_role;
+
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT ALL PRIVILEGES ON TABLES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT ALL PRIVILEGES ON SEQUENCES TO anon, authenticated, service_role;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public
+  GRANT ALL PRIVILEGES ON ROUTINES TO anon, authenticated, service_role;
