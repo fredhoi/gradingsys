@@ -510,9 +510,10 @@ export async function createGroupFromCsv(
     const newParticipants: ParticipantRow[] = participants.map((p, idx) => ({
       id: createUuid(),
       group_id: newGroup.id,
-      participant_code: p.participant_code.trim(),
-      name_or_class: p.name_or_class.trim(),
-      performance_item: p.performance_item.trim(),
+      participant_code:
+        p.participant_code.trim() || String(idx + 1).padStart(2, "0"),
+      name_or_class: p.name_or_class.trim() || "-",
+      performance_item: p.performance_item.trim() || "-",
       display_order: idx,
       created_at: now,
     }));
@@ -553,9 +554,10 @@ export async function createGroupFromCsv(
     body: JSON.stringify(
       participants.map((p, idx) => ({
         group_id: newGroup.id,
-        participant_code: p.participant_code.trim(),
-        name_or_class: p.name_or_class.trim(),
-        performance_item: p.performance_item.trim(),
+        participant_code:
+          p.participant_code.trim() || String(idx + 1).padStart(2, "0"),
+        name_or_class: p.name_or_class.trim() || "-",
+        performance_item: p.performance_item.trim() || "-",
         display_order: idx,
       }))
     ),
