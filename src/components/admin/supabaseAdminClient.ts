@@ -58,7 +58,43 @@ const ADMIN_DEMO_PASSWORD =
 
 const SESSION_STORAGE_KEY = "gradingsys_admin_session_v1";
 const DEMO_STORE_KEY = "gradingsys_demo_store_v1";
+const GLOBAL_JUDGE_COUNT_KEY = "gradingsys_global_judge_count_v1";
 const BONUS_PRESETS_CACHE_PREFIX = "gradingsys_bonus_presets_v1:";
+
+export interface AffectedJudgeReductionGroup {
+  groupId: string;
+  groupName: string;
+  scoredJudges: Array<{ code: string; count: number }>;
+}
+
+function clampJudgeCount(value: unknown, fallback = 3): number {
+  const num = Number(value);
+  if (!Number.isFinite(num) || num < 1) return fallback;
+  return Math.min(50, Math.floor(num));
+}
+
+function buildJudgeCode(indexZeroBased: number): string {
+  return `Judge-${String(indexZeroBased + 1).padStart(2, "0")}`;
+}
+
+function readLocalGlobalJudgeCount(): number {
+  if (typeof window === "undefined") return 3;
+  try {
+    const raw = window.localStorage.getItem(GLOBAL_JUDGE_COUNT_KEY);
+    return raw ? clampJudgeCount(raw, 3) : 3;
+  } catch {
+    return 3;
+  }
+}
+
+function writeLocalGlobalJudgeCount(count: number): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(GLOBAL_JUDGE_COUNT_KEY, String(clampJudgeCount(count)));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
 
 function normalizeBonusPresets(raw: unknown): string[] {
   if (!Array.isArray(raw)) return [];
@@ -155,6 +191,7 @@ export function clearAdminSession(): void {
 // ----------------------------------------------------------------------------
 
 interface DemoStoreState {
+  globalJudgeCount?: number;
   groups: CompetitionGroupRow[];
   criteria: GroupCriterionRow[];
   specialAwards: SpecialAwardRow[];
@@ -194,6 +231,7 @@ function createInitialDemoStore(): DemoStoreState {
   const c3Id = createUuid();
 
   return {
+    globalJudgeCount: 3,
     groups: [
       {
         id: groupId,
@@ -313,6 +351,10 @@ function readDemoStore(): DemoStoreState {
       return initial;
     }
     const parsed = JSON.parse(raw) as DemoStoreState;
+    parsed.globalJudgeCount = clampJudgeCount(
+      parsed.globalJudgeCount ?? readLocalGlobalJudgeCount(),
+      3
+    );
     parsed.groups = (parsed.groups ?? []).map((g, idx) => ({
       ...g,
       judge_count: Number(g.judge_count ?? 0),
@@ -650,6 +692,7 @@ export async function createGroupFromCsv(
     }
 
     const now = new Date().toISOString();
+    const globalCount = clampJudgeCount(store.globalJudgeCount, 3);
     const maxOrder = store.groups.reduce(
       (max, g) => Math.max(max, Number(g.sort_order ?? 0)),
       0
@@ -658,7 +701,7 @@ export async function createGroupFromCsv(
       id: createUuid(),
       group_name: trimmedName,
       status: "draft",
-      judge_count: 0,
+      judge_count: globalCount,
       bonus_presets: [],
       sort_order: maxOrder + 1,
       settled_at: null,
@@ -686,14 +729,33 @@ export async function createGroupFromCsv(
       { id: createUuid(), group_id: newGroup.id, name: "台風", weight: 30, description: "", sort_order: 2, created_at: now },
     ];
 
+    // 自動繼承全場統一評審人數並初始化 Judge-01..Judge-N 進度列
+    const initialJudges: GroupJudgeRow[] = Array.from(
+      { length: globalCount },
+      (_, idx) => ({
+        id: createUuid(),
+        group_id: newGroup.id,
+        auth_user_id: null,
+        judge_code: buildJudgeCode(idx),
+        display_label: `評審 ${String(idx + 1).padStart(2, "0")}`,
+        status: "pending",
+        joined_at: null,
+        last_active_at: null,
+        completed_at: null,
+        created_at: now,
+      })
+    );
+
     store.groups.push(newGroup);
     store.participants.push(...newParticipants);
     store.criteria.push(...defaultCriteria);
+    store.judges.push(...initialJudges);
     writeDemoStore(store);
     return newGroup;
   }
 
-  // Supabase 模式：先查詢目前最大 sort_order，再建立 competition_groups
+  // Supabase 模式：取得全場評審人數與目前最大 sort_order，建立新組別並自動初始化評審席次
+  const globalCount = await fetchGlobalJudgeCount(session);
   let nextSortOrder = 1;
   try {
     const maxRows = await supabaseRest<Array<{ sort_order?: number }>>(
@@ -716,13 +778,14 @@ export async function createGroupFromCsv(
         body: JSON.stringify({
           group_name: trimmedName,
           status: "draft",
+          judge_count: globalCount,
           sort_order: nextSortOrder,
         }),
       }
     );
   } catch (err) {
     const msg = err instanceof Error ? err.message.toLowerCase() : "";
-    if (msg.includes("sort_order")) {
+    if (msg.includes("sort_order") || msg.includes("judge_count")) {
       createdGroups = await supabaseRest<CompetitionGroupRow[]>(
         session,
         "competition_groups",
@@ -772,6 +835,21 @@ export async function createGroupFromCsv(
       }),
     }
   );
+
+  // 為新建組別初始化全場統一評審席次（Judge-01..Judge-N）
+  const initialJudgeRows = Array.from({ length: globalCount }, (_, idx) => ({
+    group_id: newGroup.id,
+    judge_code: buildJudgeCode(idx),
+    display_label: `評審 ${String(idx + 1).padStart(2, "0")}`,
+    status: "pending" as const,
+  }));
+  if (initialJudgeRows.length > 0) {
+    await supabaseRest<GroupJudgeRow[]>(session, "group_judges", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify(initialJudgeRows),
+    });
+  }
 
   return newGroup;
 }
@@ -902,6 +980,356 @@ export async function removeSpecialAward(
     `special_awards?id=eq.${encodeURIComponent(awardId)}&group_id=eq.${encodeURIComponent(groupId)}`,
     { method: "DELETE" }
   );
+}
+
+export async function fetchGlobalJudgeCount(
+  session: AdminSession
+): Promise<number> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    return clampJudgeCount(store.globalJudgeCount, 3);
+  }
+
+  try {
+    const rows = await supabaseRest<Array<{ judge_count?: number }>>(
+      session,
+      "competition_settings?id=eq.1&select=judge_count&limit=1"
+    );
+    if (rows?.[0] && typeof rows[0].judge_count === "number") {
+      return clampJudgeCount(rows[0].judge_count, 3);
+    }
+  } catch {
+    // Graceful fallback if competition_settings table hasn't been created yet
+  }
+
+  try {
+    const appRows = await supabaseRest<Array<{ value?: string }>>(
+      session,
+      "app_settings?key=eq.global_judge_count&select=value&limit=1"
+    );
+    if (appRows?.[0]?.value) {
+      return clampJudgeCount(appRows[0].value, 3);
+    }
+  } catch {
+    // Ignore
+  }
+
+  try {
+    const groups = await fetchAllGroups(session);
+    const maxFromGroups = groups.reduce(
+      (max, g) => Math.max(max, Number(g.judge_count ?? 0)),
+      0
+    );
+    if (maxFromGroups > 0) {
+      return clampJudgeCount(maxFromGroups, 3);
+    }
+  } catch {
+    // Ignore
+  }
+
+  return readLocalGlobalJudgeCount();
+}
+
+export async function previewGlobalJudgeReduction(
+  session: AdminSession,
+  targetCount: number
+): Promise<AffectedJudgeReductionGroup[]> {
+  if (!Number.isInteger(targetCount) || targetCount < 1 || targetCount > 50) {
+    throw new Error("評審人數 N 須為 1 至 50 之間的整數。");
+  }
+
+  const desiredSet = new Set(
+    Array.from({ length: targetCount }, (_, idx) => buildJudgeCode(idx))
+  );
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const affected: AffectedJudgeReductionGroup[] = [];
+    for (const group of sortGroupsByOrder(store.groups)) {
+      const excessJudges = store.judges.filter(
+        (j) => j.group_id === group.id && !desiredSet.has(j.judge_code)
+      );
+      const scoredJudges = excessJudges
+        .map((j) => ({
+          code: j.judge_code,
+          count: store.submissions.filter(
+            (s) => s.group_id === group.id && s.judge_id === j.id
+          ).length,
+        }))
+        .filter((item) => item.count > 0)
+        .sort((a, b) => a.code.localeCompare(b.code));
+
+      if (scoredJudges.length > 0) {
+        affected.push({
+          groupId: group.id,
+          groupName: group.group_name,
+          scoredJudges,
+        });
+      }
+    }
+    return affected;
+  }
+
+  const [groups, allJudges, allSubmissions] = await Promise.all([
+    fetchAllGroups(session),
+    supabaseRest<Array<{ id: string; group_id: string; judge_code: string }>>(
+      session,
+      "group_judges?select=id,group_id,judge_code"
+    ),
+    supabaseRest<Array<{ id: string; group_id: string; judge_id: string }>>(
+      session,
+      "score_submissions?select=id,group_id,judge_id"
+    ),
+  ]);
+
+  const subCountByJudgeId = new Map<string, number>();
+  for (const s of allSubmissions) {
+    subCountByJudgeId.set(s.judge_id, (subCountByJudgeId.get(s.judge_id) ?? 0) + 1);
+  }
+
+  const affected: AffectedJudgeReductionGroup[] = [];
+  for (const group of groups) {
+    const scoredJudges = allJudges
+      .filter((j) => j.group_id === group.id && !desiredSet.has(j.judge_code))
+      .map((j) => ({
+        code: j.judge_code,
+        count: subCountByJudgeId.get(j.id) ?? 0,
+      }))
+      .filter((item) => item.count > 0)
+      .sort((a, b) => a.code.localeCompare(b.code));
+
+    if (scoredJudges.length > 0) {
+      affected.push({
+        groupId: group.id,
+        groupName: group.group_name,
+        scoredJudges,
+      });
+    }
+  }
+
+  return affected;
+}
+
+export async function dispatchGlobalJudges(
+  session: AdminSession,
+  judgeCount: number,
+  confirmDeleteScored = false
+): Promise<number> {
+  if (!Number.isInteger(judgeCount) || judgeCount < 1 || judgeCount > 50) {
+    throw new Error("評審人數 N 須為 1 至 50 之間的整數。");
+  }
+
+  const desiredCodes = Array.from({ length: judgeCount }, (_, idx) =>
+    buildJudgeCode(idx)
+  );
+  const desiredSet = new Set(desiredCodes);
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const now = new Date().toISOString();
+
+    const affected = await previewGlobalJudgeReduction(session, judgeCount);
+    if (affected.length > 0 && !confirmDeleteScored) {
+      const summary = affected
+        .map(
+          (ag) =>
+            `${ag.groupName}（${ag.scoredJudges.map((j) => j.code).join("、")}）`
+        )
+        .join("、");
+      throw new Error(`以下組別已有正式評分紀錄：${summary}，需確認後方可移除。`);
+    }
+
+    for (const group of store.groups) {
+      const existing = store.judges.filter((j) => j.group_id === group.id);
+      const existingByCode = new Map(existing.map((j) => [j.judge_code, j]));
+
+      for (let i = 0; i < desiredCodes.length; i++) {
+        const code = desiredCodes[i];
+        if (!existingByCode.has(code)) {
+          store.judges.push({
+            id: createUuid(),
+            group_id: group.id,
+            auth_user_id: null,
+            judge_code: code,
+            display_label: `評審 ${String(i + 1).padStart(2, "0")}`,
+            status: "pending",
+            joined_at: null,
+            last_active_at: null,
+            completed_at: null,
+            created_at: now,
+          });
+        } else {
+          const prev = existingByCode.get(code)!;
+          if (prev.status === "revoked") {
+            prev.status = "pending";
+          }
+        }
+      }
+
+      const excessJudgeIds = new Set(
+        existing.filter((j) => !desiredSet.has(j.judge_code)).map((j) => j.id)
+      );
+      if (excessJudgeIds.size > 0) {
+        const removedSubmissionIds = new Set(
+          store.submissions
+            .filter((s) => s.group_id === group.id && excessJudgeIds.has(s.judge_id))
+            .map((s) => s.id)
+        );
+        store.scoreItems = store.scoreItems.filter(
+          (si) => !removedSubmissionIds.has(si.submission_id)
+        );
+        store.submissions = store.submissions.filter(
+          (s) => !(s.group_id === group.id && excessJudgeIds.has(s.judge_id))
+        );
+        store.judges = store.judges.filter(
+          (j) => !(j.group_id === group.id && excessJudgeIds.has(j.id))
+        );
+      }
+
+      group.judge_count = judgeCount;
+      group.updated_at = now;
+    }
+
+    store.globalJudgeCount = judgeCount;
+    writeLocalGlobalJudgeCount(judgeCount);
+    writeDemoStore(store);
+    return judgeCount;
+  }
+
+  // Supabase 模式：優先呼叫原子化 RPC admin_dispatch_global_judges
+  try {
+    const saved = await supabaseRest<number>(
+      session,
+      "rpc/admin_dispatch_global_judges",
+      {
+        method: "POST",
+        body: JSON.stringify({
+          p_judge_count: judgeCount,
+          p_confirm_delete_scored: confirmDeleteScored,
+        }),
+      }
+    );
+    writeLocalGlobalJudgeCount(judgeCount);
+    return clampJudgeCount(saved, judgeCount);
+  } catch (err) {
+    if (!isMissingRpcError(err)) {
+      throw err;
+    }
+  }
+
+  // Fallback（若資料庫尚未更新至最新 RPC）：逐表同步 competition_settings / competition_groups / group_judges
+  const affected = await previewGlobalJudgeReduction(session, judgeCount);
+  if (affected.length > 0 && !confirmDeleteScored) {
+    const summary = affected
+      .map(
+        (ag) =>
+          `${ag.groupName}（${ag.scoredJudges.map((j) => j.code).join("、")}）`
+      )
+      .join("、");
+    throw new Error(`以下組別已有正式評分紀錄：${summary}，需確認後方可移除。`);
+  }
+
+  const now = new Date().toISOString();
+  try {
+    await supabaseRest(session, "competition_settings?on_conflict=id", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({ id: 1, judge_count: judgeCount, updated_at: now }),
+    });
+  } catch {
+    await supabaseRest(session, "app_settings?on_conflict=key", {
+      method: "POST",
+      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+      body: JSON.stringify({
+        key: "global_judge_count",
+        value: String(judgeCount),
+        updated_at: now,
+      }),
+    }).catch(() => {});
+  }
+
+  const [groups, allJudges, allSubmissions] = await Promise.all([
+    fetchAllGroups(session),
+    supabaseRest<GroupJudgeRow[]>(session, "group_judges?select=*"),
+    supabaseRest<Array<{ id: string; group_id: string; judge_id: string }>>(
+      session,
+      "score_submissions?select=id,group_id,judge_id"
+    ),
+  ]);
+
+  const toInsert: Array<{
+    group_id: string;
+    judge_code: string;
+    display_label: string;
+    status: "pending";
+  }> = [];
+
+  for (const group of groups) {
+    const gJudges = allJudges.filter((j) => j.group_id === group.id);
+    const existingCodes = new Set(gJudges.map((j) => j.judge_code));
+    for (let i = 0; i < desiredCodes.length; i++) {
+      const code = desiredCodes[i];
+      if (!existingCodes.has(code)) {
+        toInsert.push({
+          group_id: group.id,
+          judge_code: code,
+          display_label: `評審 ${String(i + 1).padStart(2, "0")}`,
+          status: "pending",
+        });
+      }
+    }
+  }
+
+  if (toInsert.length > 0) {
+    await supabaseRest<GroupJudgeRow[]>(session, "group_judges", {
+      method: "POST",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify(toInsert),
+    });
+  }
+
+  for (const group of groups) {
+    const excessJudges = allJudges.filter(
+      (j) => j.group_id === group.id && !desiredSet.has(j.judge_code)
+    );
+    if (excessJudges.length > 0) {
+      const excessIds = excessJudges.map((j) => j.id);
+      const hasScored = excessJudges.some((j) =>
+        allSubmissions.some((s) => s.group_id === group.id && s.judge_id === j.id)
+      );
+      if (hasScored) {
+        await supabaseRest<void>(session, "rpc/remove_group_judges", {
+          method: "POST",
+          body: JSON.stringify({
+            p_group_id: group.id,
+            p_judge_ids: excessIds,
+          }),
+        });
+      } else {
+        const idFilter = excessIds.map((id) => encodeURIComponent(id)).join(",");
+        await supabaseRest<void>(
+          session,
+          `group_judges?group_id=eq.${encodeURIComponent(group.id)}&id=in.(${idFilter})`,
+          { method: "DELETE" }
+        );
+      }
+    }
+
+    if (group.status !== "settled") {
+      await supabaseRest<void>(
+        session,
+        `competition_groups?id=eq.${encodeURIComponent(group.id)}`,
+        {
+          method: "PATCH",
+          headers: { Prefer: "return=minimal" },
+          body: JSON.stringify({ judge_count: judgeCount }),
+        }
+      ).catch(() => {});
+    }
+  }
+
+  writeLocalGlobalJudgeCount(judgeCount);
+  return judgeCount;
 }
 
 export async function dispatchAnonymousJudges(
@@ -1389,6 +1817,7 @@ export async function fetchGroupRecordSummaries(
 ): Promise<GroupRecordSummary[]> {
   if (session.mode === "demo") {
     const store = readDemoStore();
+    const globalCount = clampJudgeCount(store.globalJudgeCount, 3);
     const sortedGroups = sortGroupsByOrder(store.groups);
     return sortedGroups.map((group) => {
       const pCount = store.participants.filter((p) => p.group_id === group.id).length;
@@ -1405,7 +1834,7 @@ export async function fetchGroupRecordSummaries(
       return {
         group,
         participantCount: pCount,
-        judgeSeatCount: activeJudges.length || Number(group.judge_count ?? 0),
+        judgeSeatCount: globalCount,
         completedJudgeCount: completedCount,
         submittedJudgeCount: new Set(groupSubs.map((s) => s.judge_id)).size,
         submittedScoreCount: groupSubs.length,
@@ -1413,21 +1842,23 @@ export async function fetchGroupRecordSummaries(
     });
   }
 
-  const [groups, participants, progressRows, submissions] = await Promise.all([
-    fetchAllGroups(session),
-    supabaseRest<Array<{ id: string; group_id: string }>>(
-      session,
-      "participants?select=id,group_id"
-    ),
-    supabaseRest<JudgeGroupProgressRow[]>(
-      session,
-      "judge_group_progress?select=judge_id,group_id,status,total_participants,scored_count"
-    ).catch(() => [] as JudgeGroupProgressRow[]),
-    supabaseRest<Array<{ id: string; group_id: string; judge_id: string }>>(
-      session,
-      "score_submissions?select=id,group_id,judge_id"
-    ).catch(() => [] as Array<{ id: string; group_id: string; judge_id: string }>),
-  ]);
+  const [globalCount, groups, participants, progressRows, submissions] =
+    await Promise.all([
+      fetchGlobalJudgeCount(session),
+      fetchAllGroups(session),
+      supabaseRest<Array<{ id: string; group_id: string }>>(
+        session,
+        "participants?select=id,group_id"
+      ),
+      supabaseRest<JudgeGroupProgressRow[]>(
+        session,
+        "judge_group_progress?select=judge_id,group_id,status,total_participants,scored_count"
+      ).catch(() => [] as JudgeGroupProgressRow[]),
+      supabaseRest<Array<{ id: string; group_id: string; judge_id: string }>>(
+        session,
+        "score_submissions?select=id,group_id,judge_id"
+      ).catch(() => [] as Array<{ id: string; group_id: string; judge_id: string }>),
+    ]);
 
   const participantsByGroup = new Map<string, number>();
   for (const p of participants) {
@@ -1463,7 +1894,7 @@ export async function fetchGroupRecordSummaries(
     return {
       group,
       participantCount: pCount,
-      judgeSeatCount: gJudges.length || Number(group.judge_count ?? 0),
+      judgeSeatCount: globalCount,
       completedJudgeCount: completedCount,
       submittedJudgeCount: submittedJudgesByGroup.get(group.id)?.size ?? 0,
       submittedScoreCount: submissionsByGroup.get(group.id) ?? 0,

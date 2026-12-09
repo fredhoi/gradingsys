@@ -41,6 +41,7 @@ import {
 
 interface MonitoringAndSettlePanelProps {
   mode: "supabase" | "demo";
+  globalJudgeCount: number;
   group: CompetitionGroupRow;
   criteria: GroupCriterionRow[];
   specialAwards: SpecialAwardRow[];
@@ -61,6 +62,7 @@ interface MonitoringAndSettlePanelProps {
 
 export function MonitoringAndSettlePanel({
   mode,
+  globalJudgeCount,
   group,
   criteria,
   specialAwards,
@@ -125,7 +127,8 @@ export function MonitoringAndSettlePanel({
     [judges]
   );
 
-  const totalCells = participants.length * activeJudges.length;
+  const denominatorJudges = Math.max(globalJudgeCount, activeJudges.length);
+  const totalCells = participants.length * denominatorJudges;
   const completedCells = useMemo(() => {
     let count = 0;
     for (const p of participants) {
@@ -135,6 +138,13 @@ export function MonitoringAndSettlePanel({
     }
     return count;
   }, [participants, activeJudges, submissionMap]);
+
+  const completedJudgesCount = useMemo(() => {
+    if (participants.length === 0) return 0;
+    return activeJudges.filter((j) =>
+      participants.every((p) => submissionMap.has(`${p.id}::${j.id}`))
+    ).length;
+  }, [activeJudges, participants, submissionMap]);
 
   const allCompleted = totalCells > 0 && completedCells === totalCells;
 
@@ -368,7 +378,8 @@ export function MonitoringAndSettlePanel({
                 即時評分進度矩陣（參賽者 × 評審）
               </h2>
               <p className="text-xs text-slate-400">
-                完成進度：{completedCells} / {totalCells} 筆評分已鎖定
+                完成進度：{completedCells} / {totalCells} 筆評分已鎖定 ·{" "}
+                {completedJudgesCount} / {globalJudgeCount} 位評審已完成
                 {allCompleted && "（全部完成！）"}
               </p>
             </div>

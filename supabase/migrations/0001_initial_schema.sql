@@ -265,6 +265,19 @@ CREATE TABLE IF NOT EXISTS public.app_settings (
 );
 
 -- ----------------------------------------------------------------------------
+-- 9.6 全場統一評審人數設定表（單列 id = 1，套用至所有比賽組別）
+-- ----------------------------------------------------------------------------
+CREATE TABLE IF NOT EXISTS public.competition_settings (
+  id integer PRIMARY KEY DEFAULT 1 CHECK (id = 1),
+  judge_count integer NOT NULL DEFAULT 3 CHECK (judge_count >= 1 AND judge_count <= 50),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+INSERT INTO public.competition_settings (id, judge_count)
+VALUES (1, 3)
+ON CONFLICT (id) DO NOTHING;
+
+-- ----------------------------------------------------------------------------
 -- 10. 匿名評審即時進度檢視（View）
 -- ----------------------------------------------------------------------------
 CREATE OR REPLACE VIEW public.judge_group_progress AS
@@ -1043,6 +1056,101 @@ BEGIN
 END;
 $$;
 
+-- 12.12 管理員設定全場統一評審人數（同步更新 competition_settings、所有組別 judge_count 與 group_judges）
+CREATE OR REPLACE FUNCTION public.admin_dispatch_global_judges(
+  p_judge_count integer,
+  p_confirm_delete_scored boolean DEFAULT false
+)
+RETURNS integer
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = public, auth
+AS $$
+DECLARE
+  v_desired_codes text[] := ARRAY[]::text[];
+  v_idx integer;
+  v_code text;
+  v_affected_summary text;
+  v_excess_judge_ids uuid[];
+BEGIN
+  IF NOT (auth.role() = 'anon' OR public.is_competition_admin()) THEN
+    RAISE EXCEPTION 'Only competition admins can configure global judge count';
+  END IF;
+
+  IF p_judge_count IS NULL OR p_judge_count < 1 OR p_judge_count > 50 THEN
+    RAISE EXCEPTION 'Judge count N must be between 1 and 50';
+  END IF;
+
+  FOR v_idx IN 1..p_judge_count
+  LOOP
+    v_code := 'Judge-' || lpad(v_idx::text, 2, '0');
+    v_desired_codes := array_append(v_desired_codes, v_code);
+  END LOOP;
+
+  SELECT string_agg(DISTINCT cg.group_name || ' (' || gj.judge_code || ')', '、')
+    INTO v_affected_summary
+    FROM public.group_judges gj
+    JOIN public.competition_groups cg ON cg.id = gj.group_id
+    WHERE NOT (gj.judge_code = ANY(v_desired_codes))
+      AND EXISTS (
+        SELECT 1 FROM public.score_submissions ss
+        WHERE ss.group_id = gj.group_id AND ss.judge_id = gj.id
+      );
+
+  IF v_affected_summary IS NOT NULL AND NOT coalesce(p_confirm_delete_scored, false) THEN
+    RAISE EXCEPTION '欲移除的評審席次在以下組別已有評分紀錄：%，需確認後方可移除。', v_affected_summary;
+  END IF;
+
+  PERFORM set_config('gradingsys.allow_admin_maintenance', 'on', true);
+
+  INSERT INTO public.competition_settings (id, judge_count, updated_at)
+  VALUES (1, p_judge_count, now())
+  ON CONFLICT (id) DO UPDATE
+  SET judge_count = EXCLUDED.judge_count,
+      updated_at = now();
+
+  UPDATE public.competition_groups cg
+  SET judge_count = p_judge_count,
+      updated_at = now();
+
+  -- 為所有現有組別補齊 Judge-01..Judge-N
+  FOR v_idx IN 1..p_judge_count
+  LOOP
+    v_code := 'Judge-' || lpad(v_idx::text, 2, '0');
+    INSERT INTO public.group_judges (group_id, judge_code, display_label, status)
+    SELECT cg.id, v_code, '評審 ' || lpad(v_idx::text, 2, '0'), 'pending'
+    FROM public.competition_groups cg
+    ON CONFLICT (group_id, judge_code) DO UPDATE
+    SET status = CASE
+      WHEN public.group_judges.status = 'revoked' THEN 'pending'
+      ELSE public.group_judges.status
+    END;
+  END LOOP;
+
+  -- 移除所有組別中超出 Judge-N 的多餘席次及關聯評分
+  SELECT array_agg(gj.id)
+    INTO v_excess_judge_ids
+    FROM public.group_judges gj
+    WHERE NOT (gj.judge_code = ANY(v_desired_codes));
+
+  IF v_excess_judge_ids IS NOT NULL AND array_length(v_excess_judge_ids, 1) > 0 THEN
+    DELETE FROM public.score_items si
+    WHERE si.submission_id IN (
+      SELECT ss.id FROM public.score_submissions ss
+      WHERE ss.judge_id = ANY(v_excess_judge_ids)
+    );
+
+    DELETE FROM public.score_submissions ss
+    WHERE ss.judge_id = ANY(v_excess_judge_ids);
+
+    DELETE FROM public.group_judges gj
+    WHERE gj.id = ANY(v_excess_judge_ids);
+  END IF;
+
+  RETURN p_judge_count;
+END;
+$$;
+
 -- 12.8 管理員解除已結算組別鎖定（恢復為進行中以便修正後重新結算）
 CREATE OR REPLACE FUNCTION public.admin_unlock_group_settlement(
   p_group_id uuid
@@ -1227,6 +1335,14 @@ ALTER TABLE public.score_submissions ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.score_items ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.settlement_results ENABLE ROW LEVEL SECURITY;
 ALTER TABLE public.app_settings ENABLE ROW LEVEL SECURITY;
+ALTER TABLE public.competition_settings ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Admins manage competition_settings" ON public.competition_settings;
+CREATE POLICY "Admins manage competition_settings"
+  ON public.competition_settings FOR ALL
+  TO anon, authenticated
+  USING (auth.role() = 'anon' OR public.is_competition_admin())
+  WITH CHECK (auth.role() = 'anon' OR public.is_competition_admin());
 
 -- app_settings：管理員（anon 或 admin）完全讀寫；匿名評審可讀取 Google Sheets Webhook 設定
 DROP POLICY IF EXISTS "Admins manage app_settings" ON public.app_settings;
@@ -1459,7 +1575,8 @@ DECLARE
     'score_submissions',
     'score_items',
     'settlement_results',
-    'app_settings'
+    'app_settings',
+    'competition_settings'
   ];
 BEGIN
   IF EXISTS (SELECT 1 FROM pg_publication WHERE pubname = 'supabase_realtime') THEN

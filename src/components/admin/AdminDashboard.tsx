@@ -14,13 +14,15 @@ import {
   createGroupFromCsv,
   deleteCompetitionGroup,
   deleteParticipant,
-  dispatchAnonymousJudges,
+  dispatchGlobalJudges,
   fetchAllGroups,
+  fetchGlobalJudgeCount,
   fetchGroupBundle,
   fetchGroupRecordSummaries,
   fetchWebhookUrlSetting,
   loadAdminSession,
   persistSettlementResults,
+  previewGlobalJudgeReduction,
   removeSpecialAward,
   renameCompetitionGroup,
   reorderCompetitionGroups,
@@ -56,6 +58,7 @@ export function AdminDashboard() {
 
   const [groups, setGroups] = useState<CompetitionGroupRow[]>([]);
   const [groupSummaries, setGroupSummaries] = useState<GroupRecordSummary[]>([]);
+  const [globalJudgeCount, setGlobalJudgeCount] = useState<number>(3);
   const [loadingSummaries, setLoadingSummaries] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [bundle, setBundle] = useState<GroupBundle | null>(null);
@@ -88,13 +91,17 @@ export function AdminDashboard() {
     async (activeSession: AdminSession, preferredGroupId?: string) => {
       setGlobalError(null);
       try {
-        const [list, summaries] = await Promise.all([
+        const [list, summaries, judgeCount] = await Promise.all([
           fetchAllGroups(activeSession),
           fetchGroupRecordSummaries(activeSession).catch(() => null),
+          fetchGlobalJudgeCount(activeSession).catch(() => null),
         ]);
         setGroups(list);
         if (summaries) {
           setGroupSummaries(summaries);
+        }
+        if (typeof judgeCount === "number") {
+          setGlobalJudgeCount(judgeCount);
         }
         setSelectedGroupId((prev) => {
           if (preferredGroupId && list.some((g) => g.id === preferredGroupId)) {
@@ -148,6 +155,9 @@ export function AdminDashboard() {
       () => {
         void loadBundle(session, selectedGroupId);
         void fetchAllGroups(session).then(setGroups).catch(() => {});
+        void fetchGlobalJudgeCount(session)
+          .then(setGlobalJudgeCount)
+          .catch(() => {});
         void loadGroupSummaries(session);
       },
       setRealtimeStatus
@@ -236,20 +246,20 @@ export function AdminDashboard() {
     await loadBundle(session, selectedGroupId);
   };
 
-  const handleDispatchJudges = async (
+  const handleDispatchGlobalJudges = async (
     count: number,
     confirmDeleteScored = false
   ) => {
-    if (!session || !selectedGroupId) return;
-    await dispatchAnonymousJudges(
+    if (!session) return;
+    const savedCount = await dispatchGlobalJudges(
       session,
-      selectedGroupId,
       count,
       confirmDeleteScored
     );
+    setGlobalJudgeCount(savedCount);
     await Promise.all([
-      loadBundle(session, selectedGroupId),
-      loadGroupSummaries(session),
+      loadGroupsAndSelect(session, selectedGroupId ?? undefined),
+      selectedGroupId ? loadBundle(session, selectedGroupId) : Promise.resolve(),
     ]);
   };
 
@@ -470,6 +480,14 @@ export function AdminDashboard() {
           onUnlockSettlement={handleUnlockSettlement}
         />
 
+        <JudgeDispatchPanel
+          globalJudgeCount={globalJudgeCount}
+          onPreviewReduction={(targetCount) =>
+            previewGlobalJudgeReduction(session, targetCount)
+          }
+          onDispatchGlobalJudges={handleDispatchGlobalJudges}
+        />
+
         {groups.length === 0 ? (
           <div className="bg-slate-900 border border-slate-800 rounded-2xl p-12 text-center space-y-4">
             <FolderOpen className="w-12 h-12 text-slate-600 mx-auto" />
@@ -494,26 +512,15 @@ export function AdminDashboard() {
           </div>
         ) : bundle ? (
           <>
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-              <CriteriaConfigPanel
-                groupId={bundle.group.id}
-                groupStatus={bundle.group.status}
-                criteria={bundle.criteria}
-                specialAwards={bundle.specialAwards}
-                onSaveCriteria={handleSaveCriteria}
-                onAddSpecialAward={handleAddSpecialAward}
-                onRemoveSpecialAward={handleRemoveSpecialAward}
-              />
-
-              <JudgeDispatchPanel
-                groupId={bundle.group.id}
-                groupName={bundle.group.group_name}
-                groupStatus={bundle.group.status}
-                judges={bundle.judges}
-                submissions={bundle.submissions}
-                onDispatchJudges={handleDispatchJudges}
-              />
-            </div>
+            <CriteriaConfigPanel
+              groupId={bundle.group.id}
+              groupStatus={bundle.group.status}
+              criteria={bundle.criteria}
+              specialAwards={bundle.specialAwards}
+              onSaveCriteria={handleSaveCriteria}
+              onAddSpecialAward={handleAddSpecialAward}
+              onRemoveSpecialAward={handleRemoveSpecialAward}
+            />
 
             <ParticipantBonusPanel
               groupStatus={bundle.group.status}
@@ -527,6 +534,7 @@ export function AdminDashboard() {
 
             <MonitoringAndSettlePanel
               mode={session.mode}
+              globalJudgeCount={globalJudgeCount}
               group={bundle.group}
               criteria={bundle.criteria}
               specialAwards={bundle.specialAwards}

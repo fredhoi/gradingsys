@@ -13,6 +13,12 @@ export interface AdminBonusItem {
   points: number;
 }
 
+export interface CompetitionSettingsRow {
+  id: number;
+  judge_count: number;
+  updated_at: string;
+}
+
 export interface CompetitionGroupRow {
   id: string;
   group_name: string;

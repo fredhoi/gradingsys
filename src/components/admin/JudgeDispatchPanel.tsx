@@ -16,57 +16,41 @@ import {
   Plus,
   AlertTriangle,
   X,
+  Globe,
 } from "lucide-react";
-import type {
-  GroupJudgeRow,
-  GroupStatus,
-  ScoreSubmissionRow,
-} from "@/types/database";
+import type { AffectedJudgeReductionGroup } from "./supabaseAdminClient";
 
 interface JudgeDispatchPanelProps {
-  groupId: string;
-  groupName: string;
-  groupStatus: GroupStatus;
-  judges: GroupJudgeRow[];
-  submissions: ScoreSubmissionRow[];
-  onDispatchJudges: (
+  globalJudgeCount: number;
+  onPreviewReduction: (
+    targetCount: number
+  ) => Promise<AffectedJudgeReductionGroup[]>;
+  onDispatchGlobalJudges: (
     count: number,
     confirmDeleteScored?: boolean
   ) => Promise<void>;
 }
 
-const JUDGE_STATUS_LABEL: Record<
-  GroupJudgeRow["status"],
-  { text: string; cls: string }
-> = {
-  pending: { text: "待登入", cls: "bg-slate-800 text-slate-300 border-slate-700" },
-  active: { text: "評分中", cls: "bg-sky-500/15 text-sky-300 border-sky-500/30" },
-  completed: { text: "已完成", cls: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30" },
-  revoked: { text: "已撤銷", cls: "bg-rose-500/15 text-rose-300 border-rose-500/30" },
-};
-
 function sanitizeFilenameSegment(value: string): string {
-  return value.trim().replace(/[\\/:*?"<>|]+/g, "_") || "group";
+  return value.trim().replace(/[\\/:*?"<>|]+/g, "_") || "judge";
 }
 
 export function JudgeDispatchPanel({
-  groupId,
-  groupName,
-  groupStatus,
-  judges,
-  submissions,
-  onDispatchJudges,
+  globalJudgeCount,
+  onPreviewReduction,
+  onDispatchGlobalJudges,
 }: JudgeDispatchPanelProps) {
-  const [judgeCount, setJudgeCount] = useState<number>(Math.max(judges.length, 3));
+  const [judgeCount, setJudgeCount] = useState<number>(globalJudgeCount);
   const [dispatching, setDispatching] = useState(false);
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
   const [copiedAll, setCopiedAll] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [origin, setOrigin] = useState<string>("");
   const [mounted, setMounted] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<{
     targetCount: number;
-    scoredJudges: Array<{ code: string; count: number }>;
+    affectedGroups: AffectedJudgeReductionGroup[];
   } | null>(null);
 
   const canvasRefs = useRef<Record<string, HTMLCanvasElement | null>>({});
@@ -77,24 +61,23 @@ export function JudgeDispatchPanel({
   }, []);
 
   useEffect(() => {
-    if (judges.length > 0) {
-      setJudgeCount(judges.length);
-    }
-  }, [groupId, judges.length]);
+    setJudgeCount(globalJudgeCount);
+  }, [globalJudgeCount]);
 
-  const submissionCountByJudgeId = useMemo(() => {
-    const map = new Map<string, number>();
-    for (const s of submissions) {
-      map.set(s.judge_id, (map.get(s.judge_id) ?? 0) + 1);
-    }
-    return map;
-  }, [submissions]);
+  const judgeCodes = useMemo(
+    () =>
+      Array.from({ length: globalJudgeCount }, (_, idx) => {
+        const num = String(idx + 1).padStart(2, "0");
+        return `Judge-${num}`;
+      }),
+    [globalJudgeCount]
+  );
 
+  // 全場通用專屬連結：僅帶入評審代碼，不綁定特定 groupId
   const buildJudgeUrl = (judgeCode: string) => {
-    const base = origin || (typeof window !== "undefined" ? window.location.origin : "");
-    return `${base}/judge?groupId=${encodeURIComponent(groupId)}&code=${encodeURIComponent(
-      judgeCode
-    )}`;
+    const base =
+      origin || (typeof window !== "undefined" ? window.location.origin : "");
+    return `${base}/judge?code=${encodeURIComponent(judgeCode)}`;
   };
 
   const executeDispatch = async (
@@ -102,12 +85,14 @@ export function JudgeDispatchPanel({
     confirmDeleteScored: boolean
   ) => {
     setError(null);
+    setSuccessMsg(null);
     setDispatching(true);
     try {
-      await onDispatchJudges(targetCount, confirmDeleteScored);
+      await onDispatchGlobalJudges(targetCount, confirmDeleteScored);
       setPendingConfirm(null);
+      setSuccessMsg(`已將全場評審人數同步更新為 ${targetCount} 位（套用至所有組別）。`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : "更新評審席次失敗。");
+      setError(err instanceof Error ? err.message : "更新全場評審席次失敗。");
     } finally {
       setDispatching(false);
     }
@@ -115,32 +100,33 @@ export function JudgeDispatchPanel({
 
   const handleDispatch = async (e: React.FormEvent) => {
     e.preventDefault();
+    setSuccessMsg(null);
     if (!Number.isInteger(judgeCount) || judgeCount < 1 || judgeCount > 50) {
       setError("評審人數 N 須為 1 至 50 之間的整數。");
       return;
     }
 
-    const desiredCodes = new Set(
-      Array.from({ length: judgeCount }, (_, idx) => {
-        const num = String(idx + 1).padStart(2, "0");
-        return `Judge-${num}`;
-      })
-    );
-
-    const excessWithScores = judges
-      .filter((j) => !desiredCodes.has(j.judge_code))
-      .map((j) => ({
-        code: j.judge_code,
-        count: submissionCountByJudgeId.get(j.id) ?? 0,
-      }))
-      .filter((item) => item.count > 0);
-
-    if (excessWithScores.length > 0) {
-      setPendingConfirm({
-        targetCount: judgeCount,
-        scoredJudges: excessWithScores,
-      });
-      return;
+    if (judgeCount < globalJudgeCount) {
+      setError(null);
+      setDispatching(true);
+      try {
+        const affectedGroups = await onPreviewReduction(judgeCount);
+        if (affectedGroups.length > 0) {
+          setPendingConfirm({
+            targetCount: judgeCount,
+            affectedGroups,
+          });
+          setDispatching(false);
+          return;
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : "檢查受影響組別紀錄時發生錯誤。"
+        );
+        setDispatching(false);
+        return;
+      }
+      setDispatching(false);
     }
 
     await executeDispatch(judgeCount, false);
@@ -157,9 +143,9 @@ export function JudgeDispatchPanel({
   };
 
   const handleCopyAll = async () => {
-    if (judges.length === 0) return;
-    const text = judges
-      .map((j) => `${j.judge_code}: ${buildJudgeUrl(j.judge_code)}`)
+    if (judgeCodes.length === 0) return;
+    const text = judgeCodes
+      .map((code) => `${code}: ${buildJudgeUrl(code)}`)
       .join("\n");
     try {
       await navigator.clipboard.writeText(text);
@@ -191,7 +177,7 @@ export function JudgeDispatchPanel({
     ctx.font = "bold 16px sans-serif";
     ctx.textAlign = "center";
     ctx.fillText(
-      `${groupName} — ${judgeCode}`,
+      `全場評審通用 — ${judgeCode}`,
       exportCanvas.width / 2,
       sourceCanvas.height + padding + 28
     );
@@ -199,16 +185,14 @@ export function JudgeDispatchPanel({
     const dataUrl = exportCanvas.toDataURL("image/png");
     const link = document.createElement("a");
     link.href = dataUrl;
-    link.download = `${sanitizeFilenameSegment(groupName)}_${sanitizeFilenameSegment(
-      judgeCode
-    )}.png`;
+    link.download = `全場評審_${sanitizeFilenameSegment(judgeCode)}.png`;
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
   };
 
   const handlePrintAllCards = () => {
-    if (typeof window === "undefined" || judges.length === 0) return;
+    if (typeof window === "undefined" || judgeCodes.length === 0) return;
     window.print();
   };
 
@@ -219,16 +203,22 @@ export function JudgeDispatchPanel({
           <div className="flex items-center gap-2.5">
             <Users className="w-5 h-5 text-sky-400" />
             <div>
-              <h2 className="text-base font-bold text-white">
-                評審席次派發與匿名連結（Judge-01 ~ Judge-N）
-              </h2>
-              <p className="text-xs text-slate-400">
-                可自由增加或縮減評審人數 N，即時同步連結、QR Code 與監控矩陣
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base font-bold text-white">
+                  評審席次派發與匿名連結（Judge-01 ~ Judge-N）
+                </h2>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[11px] font-bold">
+                  <Globe className="w-3 h-3" />
+                  全場共用 · 套用至所有組別
+                </span>
+              </div>
+              <p className="text-xs text-slate-400 mt-0.5">
+                設定一次評審人數 N 即同步至所有組別（新建組別自動繼承），每位評審整場只需掃描一次專屬連結
               </p>
             </div>
           </div>
 
-          {judges.length > 0 && (
+          {judgeCodes.length > 0 && (
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -263,12 +253,12 @@ export function JudgeDispatchPanel({
         <form onSubmit={handleDispatch} className="flex flex-wrap items-end gap-3">
           <div>
             <label className="block text-xs font-semibold text-slate-300 mb-1">
-              評審人數 N（1 ~ 50）
+              全場評審人數 N（1 ~ 50）
             </label>
             <div className="inline-flex items-center gap-1">
               <button
                 type="button"
-                disabled={groupStatus === "settled" || judgeCount <= 1}
+                disabled={dispatching || judgeCount <= 1}
                 onClick={() => setJudgeCount((c) => Math.max(1, c - 1))}
                 className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:bg-slate-800 disabled:opacity-40 text-slate-200 transition"
                 title="減少一位評審"
@@ -279,14 +269,14 @@ export function JudgeDispatchPanel({
                 type="number"
                 min={1}
                 max={50}
-                disabled={groupStatus === "settled"}
+                disabled={dispatching}
                 value={judgeCount}
                 onChange={(e) => setJudgeCount(Number(e.target.value))}
                 className="w-20 px-3 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-center text-white font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
               <button
                 type="button"
-                disabled={groupStatus === "settled" || judgeCount >= 50}
+                disabled={dispatching || judgeCount >= 50}
                 onClick={() => setJudgeCount((c) => Math.min(50, c + 1))}
                 className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:bg-slate-800 disabled:opacity-40 text-slate-200 transition"
                 title="增加一位評審"
@@ -298,127 +288,123 @@ export function JudgeDispatchPanel({
 
           <button
             type="submit"
-            disabled={dispatching || groupStatus === "settled"}
+            disabled={dispatching}
             className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 disabled:opacity-50 text-white text-xs font-semibold transition shadow"
           >
             <Sparkles className="w-4 h-4" />
             {dispatching
-              ? "套用中..."
-              : judges.length > 0 && judgeCount < judges.length
-                ? `套用縮減至 ${judgeCount} 位評審`
-                : "產生 / 更新匿名評審連結"}
+              ? "全場同步套用中..."
+              : judgeCount < globalJudgeCount
+                ? `套用縮減至 ${judgeCount} 位評審（全場）`
+                : "套用全場評審席次"}
           </button>
+
+          <span className="text-xs text-slate-400 py-2">
+            目前全場設定：<strong className="font-mono text-white">{globalJudgeCount}</strong> 位評審
+          </span>
         </form>
 
         {error && <p className="text-xs text-rose-400">{error}</p>}
+        {successMsg && <p className="text-xs text-emerald-400">{successMsg}</p>}
 
-        {judges.length === 0 ? (
-          <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
-            尚未產生評審席次，請設定人數 N 並點擊產生。
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 max-h-[34rem] overflow-y-auto pr-1">
-            {judges.map((judge) => {
-              const st = JUDGE_STATUS_LABEL[judge.status];
-              const url = buildJudgeUrl(judge.judge_code);
-              return (
-                <div
-                  key={judge.id}
-                  className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-slate-950 border border-slate-800"
-                >
-                  <div className="min-w-0 flex-1 space-y-2.5">
-                    <div className="flex items-center gap-2">
-                      <span className="font-mono text-sm font-bold text-white">
-                        {judge.judge_code}
-                      </span>
-                      <span
-                        className={`px-2 py-0.5 rounded-md border text-[10px] font-semibold ${st.cls}`}
-                      >
-                        {st.text}
-                      </span>
-                    </div>
-
-                    <div className="flex items-center gap-1 text-[11px] text-slate-400 break-all">
-                      <Link2 className="w-3 h-3 shrink-0 text-slate-500" />
-                      <span className="line-clamp-2">{url}</span>
-                    </div>
-
-                    <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
-                      <button
-                        type="button"
-                        onClick={() => handleCopyOne(judge.judge_code)}
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition"
-                        title="複製評審專屬連結"
-                      >
-                        {copiedCode === judge.judge_code ? (
-                          <>
-                            <Check className="w-3 h-3 text-emerald-400" />
-                            <span>已複製</span>
-                          </>
-                        ) : (
-                          <>
-                            <Copy className="w-3 h-3" />
-                            <span>複製連結</span>
-                          </>
-                        )}
-                      </button>
-                      <a
-                        href={url}
-                        target="_blank"
-                        rel="noreferrer"
-                        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition"
-                        title="在新分頁開啟評審端"
-                      >
-                        <ExternalLink className="w-3 h-3" />
-                        <span>開啟</span>
-                      </a>
-                    </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[34rem] overflow-y-auto pr-1">
+          {judgeCodes.map((judgeCode) => {
+            const url = buildJudgeUrl(judgeCode);
+            return (
+              <div
+                key={judgeCode}
+                className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-slate-950 border border-slate-800"
+              >
+                <div className="min-w-0 flex-1 space-y-2.5">
+                  <div className="flex items-center gap-2">
+                    <span className="font-mono text-sm font-bold text-white">
+                      {judgeCode}
+                    </span>
+                    <span className="px-2 py-0.5 rounded-md border bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[10px] font-semibold">
+                      全場通用
+                    </span>
                   </div>
 
-                  {/* 高對比白色外框 QR Code + 下載 PNG */}
-                  <div className="flex flex-col items-center gap-1.5 shrink-0">
-                    <div className="p-3 bg-white rounded-lg shadow-sm">
-                      {mounted && origin ? (
-                        <QRCodeCanvas
-                          ref={(el) => {
-                            canvasRefs.current[judge.judge_code] = el;
-                          }}
-                          value={url}
-                          size={240}
-                          bgColor="#ffffff"
-                          fgColor="#000000"
-                          level="M"
-                          style={{ width: 96, height: 96 }}
-                        />
-                      ) : (
-                        <div className="w-24 h-24 bg-slate-100 rounded animate-pulse" />
-                      )}
-                    </div>
+                  <div className="flex items-center gap-1 text-[11px] text-slate-400 break-all">
+                    <Link2 className="w-3 h-3 shrink-0 text-slate-500" />
+                    <span className="line-clamp-2">{url}</span>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-1.5 pt-0.5">
                     <button
                       type="button"
-                      disabled={!mounted || !origin}
-                      onClick={() => handleDownloadPng(judge.judge_code)}
-                      className="inline-flex items-center justify-center gap-1 w-full px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-[11px] font-semibold transition"
+                      onClick={() => handleCopyOne(judgeCode)}
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition"
+                      title="複製評審專屬連結"
                     >
-                      <Download className="w-3 h-3" />
-                      下載 PNG
+                      {copiedCode === judgeCode ? (
+                        <>
+                          <Check className="w-3 h-3 text-emerald-400" />
+                          <span>已複製</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-3 h-3" />
+                          <span>複製連結</span>
+                        </>
+                      )}
                     </button>
+                    <a
+                      href={url}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition"
+                      title="在新分頁開啟評審端"
+                    >
+                      <ExternalLink className="w-3 h-3" />
+                      <span>開啟</span>
+                    </a>
                   </div>
                 </div>
-              );
-            })}
-          </div>
-        )}
+
+                {/* 高對比白色外框 QR Code + 下載 PNG */}
+                <div className="flex flex-col items-center gap-1.5 shrink-0">
+                  <div className="p-3 bg-white rounded-lg shadow-sm">
+                    {mounted && origin ? (
+                      <QRCodeCanvas
+                        ref={(el) => {
+                          canvasRefs.current[judgeCode] = el;
+                        }}
+                        value={url}
+                        size={240}
+                        bgColor="#ffffff"
+                        fgColor="#000000"
+                        level="M"
+                        style={{ width: 96, height: 96 }}
+                      />
+                    ) : (
+                      <div className="w-24 h-24 bg-slate-100 rounded animate-pulse" />
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    disabled={!mounted || !origin}
+                    onClick={() => handleDownloadPng(judgeCode)}
+                    className="inline-flex items-center justify-center gap-1 w-full px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-[11px] font-semibold transition"
+                  >
+                    <Download className="w-3 h-3" />
+                    下載 PNG
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       </section>
 
-      {/* 二次確認警告視窗：欲移除的評審已有正式評分紀錄 */}
+      {/* 二次確認警告視窗：列出全場所有受影響組別與評分紀錄 */}
       {pendingConfirm && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-slate-900 border border-rose-500/40 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="w-full max-w-lg bg-slate-900 border border-rose-500/40 rounded-2xl shadow-2xl overflow-hidden">
             <div className="px-5 py-4 bg-rose-950/50 border-b border-rose-500/30 flex items-center justify-between">
               <div className="flex items-center gap-2 text-rose-200 font-bold text-sm">
                 <AlertTriangle className="w-5 h-5 text-rose-400" />
-                <span>確認減少評審席次並清除評分</span>
+                <span>確認縮減全場評審席次並清除評分</span>
               </div>
               <button
                 type="button"
@@ -430,29 +416,45 @@ export function JudgeDispatchPanel({
               </button>
             </div>
 
-            <div className="p-5 space-y-3 text-xs text-slate-200 leading-relaxed">
+            <div className="p-5 space-y-3 text-xs text-slate-200 leading-relaxed max-h-[65vh] overflow-y-auto">
               <p>
-                您正準備將評審人數調降為{" "}
+                您正準備將全場評審人數調降為{" "}
                 <strong className="font-mono text-white">
                   {pendingConfirm.targetCount}
                 </strong>{" "}
-                位，以下欲移除的評審席次在本組已有正式評分紀錄：
+                位，以下比賽組別中欲移除的評審席次已有正式評分紀錄：
               </p>
-              <ul className="space-y-1.5 bg-slate-950 border border-slate-800 rounded-xl p-3">
-                {pendingConfirm.scoredJudges.map((sj) => (
-                  <li key={sj.code} className="flex items-center justify-between">
-                    <span className="font-mono font-bold text-rose-300">
-                      {sj.code}
-                    </span>
-                    <span className="text-slate-400">
-                      已有 {sj.count} 筆正式評分紀錄
-                    </span>
-                  </li>
+
+              <div className="space-y-2">
+                {pendingConfirm.affectedGroups.map((ag) => (
+                  <div
+                    key={ag.groupId}
+                    className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5"
+                  >
+                    <div className="font-bold text-white text-xs">
+                      組別：{ag.groupName}
+                    </div>
+                    <ul className="space-y-1">
+                      {ag.scoredJudges.map((sj) => (
+                        <li
+                          key={`${ag.groupId}-${sj.code}`}
+                          className="flex items-center justify-between"
+                        >
+                          <span className="font-mono font-bold text-rose-300">
+                            {sj.code}
+                          </span>
+                          <span className="text-slate-400">
+                            已有 {sj.count} 筆正式評分紀錄
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ))}
-              </ul>
+              </div>
+
               <p className="text-rose-300 font-semibold">
-                {pendingConfirm.scoredJudges.map((s) => s.code).join("、")}{" "}
-                已有評分紀錄，確定要減少席次並移除其評分嗎？此操作無法復原。
+                確定要同步縮減全場評審人數並一併清除以上受影響組別的相關評分與進度紀錄嗎？此操作無法復原。
               </p>
             </div>
 
@@ -471,7 +473,7 @@ export function JudgeDispatchPanel({
                 onClick={() => executeDispatch(pendingConfirm.targetCount, true)}
                 className="px-4 py-2 rounded-xl bg-rose-600 hover:bg-rose-500 disabled:opacity-50 text-white text-xs font-bold transition"
               >
-                {dispatching ? "移除中..." : "確定減少並移除評分"}
+                {dispatching ? "同步移除中..." : "確定縮減並清除相關評分"}
               </button>
             </div>
           </div>
@@ -480,14 +482,14 @@ export function JudgeDispatchPanel({
 
       {/* 列印專用評審桌卡（透過 Portal 掛載於 body，僅於 @media print 顯示） */}
       {mounted &&
-        judges.length > 0 &&
+        judgeCodes.length > 0 &&
         createPortal(
           <div id="judge-qr-print-sheet" aria-hidden="true">
             <div className="print-cards-grid">
-              {judges.map((judge) => {
-                const url = buildJudgeUrl(judge.judge_code);
+              {judgeCodes.map((judgeCode) => {
+                const url = buildJudgeUrl(judgeCode);
                 return (
-                  <div key={judge.id} className="print-table-card">
+                  <div key={judgeCode} className="print-table-card">
                     <div
                       style={{
                         fontSize: "14px",
@@ -496,7 +498,7 @@ export function JudgeDispatchPanel({
                         letterSpacing: "0.04em",
                       }}
                     >
-                      {groupName}
+                      全場評審通用桌卡
                     </div>
                     <div
                       style={{
@@ -508,7 +510,7 @@ export function JudgeDispatchPanel({
                         marginBottom: "14px",
                       }}
                     >
-                      {judge.judge_code}
+                      {judgeCode}
                     </div>
                     <div
                       style={{
@@ -534,7 +536,7 @@ export function JudgeDispatchPanel({
                         marginTop: "12px",
                       }}
                     >
-                      請使用手機或平板相機掃碼進入評分
+                      請使用手機或平板相機掃碼進入評分（全場組別通用）
                     </div>
                     <div
                       style={{
