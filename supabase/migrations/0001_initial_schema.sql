@@ -1111,7 +1111,8 @@ BEGIN
 
   UPDATE public.competition_groups cg
   SET judge_count = p_judge_count,
-      updated_at = now();
+      updated_at = now()
+  WHERE cg.id IS NOT NULL;
 
   -- 為所有現有組別補齊 Judge-01..Judge-N
   FOR v_idx IN 1..p_judge_count

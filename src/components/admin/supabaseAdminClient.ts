@@ -1231,11 +1231,22 @@ export async function dispatchGlobalJudges(
 
   const now = new Date().toISOString();
   try {
-    await supabaseRest(session, "competition_settings?on_conflict=id", {
-      method: "POST",
-      headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
-      body: JSON.stringify({ id: 1, judge_count: judgeCount, updated_at: now }),
-    });
+    const updatedSettings = await supabaseRest<Array<{ id: number }>>(
+      session,
+      "competition_settings?id=eq.1",
+      {
+        method: "PATCH",
+        headers: { Prefer: "return=representation" },
+        body: JSON.stringify({ judge_count: judgeCount, updated_at: now }),
+      }
+    );
+    if (updatedSettings.length === 0) {
+      await supabaseRest(session, "competition_settings?on_conflict=id", {
+        method: "POST",
+        headers: { Prefer: "resolution=merge-duplicates,return=minimal" },
+        body: JSON.stringify({ id: 1, judge_count: judgeCount, updated_at: now }),
+      });
+    }
   } catch {
     await supabaseRest(session, "app_settings?on_conflict=key", {
       method: "POST",
@@ -1314,19 +1325,18 @@ export async function dispatchGlobalJudges(
         );
       }
     }
-
-    if (group.status !== "settled") {
-      await supabaseRest<void>(
-        session,
-        `competition_groups?id=eq.${encodeURIComponent(group.id)}`,
-        {
-          method: "PATCH",
-          headers: { Prefer: "return=minimal" },
-          body: JSON.stringify({ judge_count: judgeCount }),
-        }
-      ).catch(() => {});
-    }
   }
+
+  // 全表批次同步 judge_count 時必須帶明確 WHERE 條件以符合 Supabase safeupdate 規範
+  await supabaseRest<void>(
+    session,
+    "competition_groups?id=not.is.null&status=neq.settled",
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=minimal" },
+      body: JSON.stringify({ judge_count: judgeCount }),
+    }
+  ).catch(() => {});
 
   writeLocalGlobalJudgeCount(judgeCount);
   return judgeCount;
