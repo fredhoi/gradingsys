@@ -1,0 +1,575 @@
+"use client";
+
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import {
+  Activity,
+  Trophy,
+  Lock,
+  CheckCircle2,
+  Clock,
+  RefreshCw,
+  Send,
+  TestTube2,
+  Sparkles,
+  AlertCircle,
+  Sheet,
+} from "lucide-react";
+import {
+  settleGroup,
+  type GroupSettlementResult,
+} from "@/lib/scoringEngine";
+import type {
+  CompetitionGroupRow,
+  GroupCriterionRow,
+  GroupJudgeRow,
+  ParticipantRow,
+  ScoreItemRow,
+  ScoreSubmissionRow,
+  SettlementResultRow,
+  SpecialAwardRow,
+  SettleGroupWebhookResultItem,
+} from "@/types/database";
+import {
+  loadSavedWebhookUrl,
+  saveWebhookUrl,
+  sendSettleGroupWebhook,
+  testGoogleSheetsWebhook,
+} from "./webhookClient";
+
+interface MonitoringAndSettlePanelProps {
+  mode: "supabase" | "demo";
+  group: CompetitionGroupRow;
+  criteria: GroupCriterionRow[];
+  specialAwards: SpecialAwardRow[];
+  participants: ParticipantRow[];
+  judges: GroupJudgeRow[];
+  submissions: ScoreSubmissionRow[];
+  scoreItems: ScoreItemRow[];
+  settlementResults: SettlementResultRow[];
+  onRefresh: () => Promise<void>;
+  onPersistSettlement: (
+    rows: Omit<SettlementResultRow, "id" | "settled_at">[]
+  ) => Promise<void>;
+  onLoadWebhookUrl?: () => Promise<string>;
+  onSaveWebhookUrl?: (url: string) => Promise<void>;
+  onSimulateScore?: (judgeId: string, participantId: string) => Promise<void>;
+}
+
+export function MonitoringAndSettlePanel({
+  mode,
+  group,
+  criteria,
+  specialAwards,
+  participants,
+  judges,
+  submissions,
+  scoreItems,
+  settlementResults,
+  onRefresh,
+  onPersistSettlement,
+  onLoadWebhookUrl,
+  onSaveWebhookUrl,
+  onSimulateScore,
+}: MonitoringAndSettlePanelProps) {
+  const [autoSettle, setAutoSettle] = useState(false);
+  const [settling, setSettling] = useState(false);
+  const [settleError, setSettleError] = useState<string | null>(null);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const [webhookUrl, setWebhookUrl] = useState("");
+  const [webhookStatus, setWebhookStatus] = useState<{
+    type: "ok" | "err";
+    text: string;
+  } | null>(null);
+  const [testingWebhook, setTestingWebhook] = useState(false);
+  const [syncingWebhook, setSyncingWebhook] = useState(false);
+  const autoSettledGroupRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+    const localOrEnv = loadSavedWebhookUrl();
+    setWebhookUrl(localOrEnv);
+    if (onLoadWebhookUrl) {
+      void onLoadWebhookUrl().then((dbUrl) => {
+        if (!cancelled && dbUrl) {
+          setWebhookUrl(dbUrl);
+          saveWebhookUrl(dbUrl);
+        }
+      });
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [onLoadWebhookUrl]);
+
+  const submissionMap = useMemo(() => {
+    const map = new Map<string, ScoreSubmissionRow>();
+    for (const s of submissions) {
+      map.set(`${s.participant_id}::${s.judge_id}`, s);
+    }
+    return map;
+  }, [submissions]);
+
+  const activeJudges = useMemo(
+    () => judges.filter((j) => j.status !== "revoked"),
+    [judges]
+  );
+
+  const totalCells = participants.length * activeJudges.length;
+  const completedCells = useMemo(() => {
+    let count = 0;
+    for (const p of participants) {
+      for (const j of activeJudges) {
+        if (submissionMap.has(`${p.id}::${j.id}`)) count++;
+      }
+    }
+    return count;
+  }, [participants, activeJudges, submissionMap]);
+
+  const allCompleted = totalCells > 0 && completedCells === totalCells;
+
+  const computeAndSaveSettlement = async () => {
+    setSettleError(null);
+    setSettling(true);
+    try {
+      const criterionById = new Map(criteria.map((c) => [c.id, c]));
+      const judgeById = new Map(judges.map((j) => [j.id, j]));
+      const itemsBySubmission = new Map<string, ScoreItemRow[]>();
+      for (const item of scoreItems) {
+        const list = itemsBySubmission.get(item.submission_id) ?? [];
+        list.push(item);
+        itemsBySubmission.set(item.submission_id, list);
+      }
+
+      const participantInputs = participants.map((p) => {
+        const pSubmissions = submissions
+          .filter((s) => s.participant_id === p.id)
+          .map((s) => {
+            const judgeCode = judgeById.get(s.judge_id)?.judge_code ?? s.judge_id;
+            const items = itemsBySubmission.get(s.id) ?? [];
+            return {
+              judgeId: judgeCode,
+              scores: items.map((si) => ({
+                name: si.criterion_name,
+                score: Number(si.score),
+              })),
+            };
+          });
+
+        return {
+          participantId: p.participant_code,
+          participantName: p.name_or_class,
+          performanceItem: p.performance_item,
+          submissions: pSubmissions,
+        };
+      });
+
+      const engineResult: GroupSettlementResult = settleGroup({
+        groupName: group.group_name,
+        criteria: criteria.map((c) => ({ name: c.name, weight: Number(c.weight) })),
+        specialAwards: specialAwards
+          .map((a) => ({
+            awardName: a.award_name,
+            criterionName: criterionById.get(a.criterion_id)?.name ?? "",
+          }))
+          .filter((a) => a.criterionName !== ""),
+        participants: participantInputs,
+      });
+
+      const participantIdByCode = new Map(
+        participants.map((p) => [p.participant_code, p.id])
+      );
+
+      const rowsToSave: Omit<SettlementResultRow, "id" | "settled_at">[] =
+        engineResult.participants.map((res) => ({
+          group_id: group.id,
+          participant_id: participantIdByCode.get(res.participantId) ?? "",
+          participant_code: res.participantId,
+          participant_name: res.participantName,
+          performance_item: res.performanceItem,
+          judge_count: res.judgeCount,
+          is_trimmed: res.isTrimmed,
+          dropped_low: res.droppedLow,
+          dropped_high: res.droppedHigh,
+          final_average: res.finalAverage,
+          rank_number: res.rankNumber,
+          rank_label: res.rank,
+          awards: res.awards,
+          criterion_averages: res.criterionAverages,
+          judges_breakdown: res.judgesBreakdown,
+        }));
+
+      await onPersistSettlement(rowsToSave);
+
+      // 若已設定 Google Sheets Webhook URL，結算後自動嘗試同步
+      if (webhookUrl.trim()) {
+        const hookRes = await sendSettleGroupWebhook(
+          webhookUrl,
+          group.group_name,
+          engineResult.googleSheetsResults
+        );
+        setWebhookStatus({
+          type: hookRes.ok ? "ok" : "err",
+          text: hookRes.message,
+        });
+      }
+    } catch (err) {
+      setSettleError(err instanceof Error ? err.message : "結算失敗。");
+    } finally {
+      setSettling(false);
+    }
+  };
+
+  useEffect(() => {
+    if (
+      autoSettle &&
+      allCompleted &&
+      group.status === "active" &&
+      !settling &&
+      autoSettledGroupRef.current !== group.id
+    ) {
+      autoSettledGroupRef.current = group.id;
+      void computeAndSaveSettlement();
+    }
+  });
+
+  const handleRefresh = async () => {
+    setRefreshing(true);
+    try {
+      await onRefresh();
+    } finally {
+      setRefreshing(false);
+    }
+  };
+
+  const handleTestWebhook = async () => {
+    saveWebhookUrl(webhookUrl);
+    if (onSaveWebhookUrl) {
+      await onSaveWebhookUrl(webhookUrl).catch(() => {});
+    }
+    setTestingWebhook(true);
+    setWebhookStatus(null);
+    const res = await testGoogleSheetsWebhook(webhookUrl);
+    setWebhookStatus({ type: res.ok ? "ok" : "err", text: res.message });
+    setTestingWebhook(false);
+  };
+
+  const handleSyncSettlementToSheets = async () => {
+    if (settlementResults.length === 0) return;
+    saveWebhookUrl(webhookUrl);
+    if (onSaveWebhookUrl) {
+      await onSaveWebhookUrl(webhookUrl).catch(() => {});
+    }
+    setSyncingWebhook(true);
+    setWebhookStatus(null);
+
+    const payloadRows: SettleGroupWebhookResultItem[] = settlementResults.map(
+      (r) => ({
+        participantId: r.participant_code,
+        participantName: r.participant_name,
+        performanceItem: r.performance_item,
+        judgesBreakdown: r.judges_breakdown,
+        finalAverage: r.final_average,
+        rank: r.rank_label,
+        awards: r.awards,
+      })
+    );
+
+    const res = await sendSettleGroupWebhook(
+      webhookUrl,
+      group.group_name,
+      payloadRows
+    );
+    setWebhookStatus({ type: res.ok ? "ok" : "err", text: res.message });
+    setSyncingWebhook(false);
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* 即時評分進度監控矩陣 */}
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Activity className="w-5 h-5 text-emerald-400" />
+            <div>
+              <h2 className="text-base font-bold text-white">
+                即時評分進度矩陣（參賽者 × 評審）
+              </h2>
+              <p className="text-xs text-slate-400">
+                完成進度：{completedCells} / {totalCells} 筆評分已鎖定
+                {allCompleted && "（全部完成！）"}
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoSettle}
+                onChange={(e) => setAutoSettle(e.target.checked)}
+                disabled={group.status === "settled"}
+                className="rounded accent-indigo-500"
+              />
+              全部評完自動結算
+            </label>
+
+            <button
+              type="button"
+              onClick={handleRefresh}
+              disabled={refreshing}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+            >
+              <RefreshCw
+                className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
+              />
+              重新整理
+            </button>
+
+            {group.status !== "settled" && (
+              <button
+                type="button"
+                disabled={settling || submissions.length === 0}
+                onClick={computeAndSaveSettlement}
+                className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-amber-600 hover:bg-amber-500 disabled:opacity-50 text-white text-xs font-bold transition shadow"
+              >
+                <Trophy className="w-4 h-4" />
+                {settling ? "結算中..." : "執行結算並公布榜單"}
+              </button>
+            )}
+          </div>
+        </div>
+
+        {settleError && (
+          <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span>{settleError}</span>
+          </div>
+        )}
+
+        {participants.length === 0 || activeJudges.length === 0 ? (
+          <div className="p-6 text-center rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+            請確認組別內已有參賽者名單且已產生評審席次。
+          </div>
+        ) : (
+          <div className="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-900 text-slate-300 border-b border-slate-800">
+                <tr>
+                  <th className="px-3.5 py-2.5 sticky left-0 bg-slate-900 z-10 min-w-[180px]">
+                    參賽者
+                  </th>
+                  {activeJudges.map((j) => (
+                    <th
+                      key={j.id}
+                      className="px-3 py-2.5 text-center font-mono min-w-[105px]"
+                    >
+                      {j.judge_code}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/80">
+                {participants.map((p) => (
+                  <tr key={p.id} className="hover:bg-slate-900/50">
+                    <td className="px-3.5 py-2.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800/70">
+                      <div className="font-mono font-bold text-indigo-300">
+                        {p.participant_code} — {p.name_or_class}
+                      </div>
+                      <div className="text-[11px] text-slate-400 truncate max-w-[220px]">
+                        {p.performance_item}
+                      </div>
+                    </td>
+                    {activeJudges.map((j) => {
+                      const sub = submissionMap.get(`${p.id}::${j.id}`);
+                      if (sub) {
+                        return (
+                          <td key={j.id} className="px-3 py-2.5 text-center">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono font-semibold">
+                              <Lock className="w-3 h-3" />
+                              {Number(sub.weighted_total).toFixed(2)}
+                            </span>
+                          </td>
+                        );
+                      }
+
+                      return (
+                        <td key={j.id} className="px-3 py-2.5 text-center">
+                          {mode === "demo" &&
+                          group.status === "active" &&
+                          onSimulateScore ? (
+                            <button
+                              type="button"
+                              onClick={() => onSimulateScore(j.id, p.id)}
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white text-[11px] transition"
+                              title="Demo 模式：點擊模擬此評審送出評分"
+                            >
+                              <Sparkles className="w-3 h-3" />
+                              模擬送分
+                            </button>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-500">
+                              <Clock className="w-3 h-3" />
+                              待評分
+                            </span>
+                          )}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+
+      {/* 結算排行榜結果 */}
+      {settlementResults.length > 0 && (
+        <section className="bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2.5">
+              <Trophy className="w-5 h-5 text-amber-400" />
+              <div>
+                <h2 className="text-base font-bold text-white">
+                  結算榜單與獎項公布 — {group.group_name}
+                </h2>
+                <p className="text-xs text-slate-400">
+                  N ≥ 3 自動去除最高與最低分；N ≤ 2 保留全部平均並標示未去極值
+                </p>
+              </div>
+            </div>
+
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
+              <CheckCircle2 className="w-3.5 h-3.5" />
+              歷史紀錄已永久保存
+            </span>
+          </div>
+
+          <div className="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950">
+            <table className="w-full text-left text-xs">
+              <thead className="bg-slate-900 text-slate-300 border-b border-slate-800">
+                <tr>
+                  <th className="px-3.5 py-2.5">名次</th>
+                  <th className="px-3.5 py-2.5">參賽者 / 表演項目</th>
+                  <th className="px-3.5 py-2.5">各評審加權明細</th>
+                  <th className="px-3.5 py-2.5 text-right">最終平均分</th>
+                  <th className="px-3.5 py-2.5">獲得獎項</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/80">
+                {settlementResults.map((row) => (
+                  <tr key={row.id} className="hover:bg-slate-900/50">
+                    <td className="px-3.5 py-3 font-bold text-amber-300 whitespace-nowrap">
+                      {row.rank_label}
+                    </td>
+                    <td className="px-3.5 py-3">
+                      <div className="font-semibold text-white">
+                        <span className="font-mono text-indigo-300 mr-1.5">
+                          {row.participant_code}
+                        </span>
+                        {row.participant_name}
+                      </div>
+                      <div className="text-[11px] text-slate-400">
+                        {row.performance_item}
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-3 text-slate-300 font-mono text-[11px]">
+                      <div>{row.judges_breakdown || "—"}</div>
+                      {row.judge_count > 0 && (
+                        <div className="text-slate-500 mt-0.5">
+                          {row.is_trimmed
+                            ? `已去極值（最低 ${row.dropped_low} / 最高 ${row.dropped_high}）`
+                            : `未去極值（有效評審 N=${row.judge_count} ≤ 2）`}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-3.5 py-3 text-right font-mono font-bold text-base text-emerald-300">
+                      {row.final_average !== null
+                        ? Number(row.final_average).toFixed(2)
+                        : "—"}
+                    </td>
+                    <td className="px-3.5 py-3">
+                      <div className="flex flex-wrap gap-1.5">
+                        {row.awards.length > 0 ? (
+                          row.awards.map((award) => (
+                            <span
+                              key={award}
+                              className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-200 font-semibold text-[11px]"
+                            >
+                              {award}
+                            </span>
+                          ))
+                        ) : (
+                          <span className="text-slate-600">—</span>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Google Sheets Webhook 同步區 */}
+      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3.5">
+        <div className="flex items-center gap-2.5">
+          <Sheet className="w-5 h-5 text-emerald-400" />
+          <div>
+            <h2 className="text-sm font-bold text-white">
+              Google Sheets Apps Script Webhook 實時同步
+            </h2>
+            <p className="text-xs text-slate-400">
+              使用 text/plain;charset=utf-8 標頭傳送 test 與 settle_group 標準 JSON Payload
+            </p>
+          </div>
+        </div>
+
+        <div className="flex flex-col sm:flex-row gap-2.5">
+          <input
+            type="url"
+            value={webhookUrl}
+            onChange={(e) => {
+              setWebhookUrl(e.target.value);
+              saveWebhookUrl(e.target.value);
+            }}
+            placeholder="https://script.google.com/macros/s/.../exec"
+            className="flex-1 px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+          />
+          <button
+            type="button"
+            disabled={testingWebhook}
+            onClick={handleTestWebhook}
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-semibold transition shrink-0"
+          >
+            <TestTube2 className="w-3.5 h-3.5" />
+            {testingWebhook ? "測試中..." : "測試連線 (test)"}
+          </button>
+          <button
+            type="button"
+            disabled={syncingWebhook || settlementResults.length === 0}
+            onClick={handleSyncSettlementToSheets}
+            className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition shrink-0"
+          >
+            <Send className="w-3.5 h-3.5" />
+            {syncingWebhook ? "同步中..." : "同步結算結果 (settle_group)"}
+          </button>
+        </div>
+
+        {webhookStatus && (
+          <div
+            className={`px-3.5 py-2 rounded-xl border text-xs ${
+              webhookStatus.type === "ok"
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
+                : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+            }`}
+          >
+            {webhookStatus.text}
+          </div>
+        )}
+      </section>
+    </div>
+  );
+}

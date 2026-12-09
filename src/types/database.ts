@@ -1,0 +1,159 @@
+/**
+ * Supabase PostgreSQL Schema 對應之 TypeScript 型別定義
+ * 與 Google Sheets Webhook 標準 Payload 型別
+ */
+
+export type GroupStatus = "draft" | "active" | "settled";
+
+export type JudgeStatus = "pending" | "active" | "completed" | "revoked";
+
+export interface CompetitionGroupRow {
+  id: string;
+  group_name: string;
+  status: GroupStatus;
+  settled_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GroupCriterionRow {
+  id: string;
+  group_id: string;
+  name: string;
+  weight: number;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface SpecialAwardRow {
+  id: string;
+  group_id: string;
+  award_name: string;
+  criterion_id: string;
+  sort_order: number;
+  created_at: string;
+}
+
+export interface ParticipantRow {
+  id: string;
+  group_id: string;
+  participant_code: string;
+  name_or_class: string;
+  performance_item: string;
+  display_order: number;
+  created_at: string;
+}
+
+export interface GroupJudgeRow {
+  id: string;
+  group_id: string;
+  auth_user_id: string | null;
+  judge_code: string;
+  display_label: string | null;
+  status: JudgeStatus;
+  joined_at: string | null;
+  last_active_at: string | null;
+  completed_at: string | null;
+  created_at: string;
+}
+
+export interface JudgeGroupProgressRow {
+  judge_id: string;
+  group_id: string;
+  judge_code: string;
+  display_label: string | null;
+  status: JudgeStatus;
+  joined_at: string | null;
+  last_active_at: string | null;
+  completed_at: string | null;
+  total_participants: number;
+  scored_count: number;
+}
+
+export interface ScoreSubmissionRow {
+  id: string;
+  group_id: string;
+  participant_id: string;
+  judge_id: string;
+  weighted_total: number;
+  is_locked: true;
+  submitted_at: string;
+  locked_at: string;
+}
+
+export interface ScoreItemRow {
+  id: string;
+  group_id: string;
+  submission_id: string;
+  criterion_id: string;
+  criterion_name: string;
+  weight_snapshot: number;
+  score: number;
+  created_at: string;
+}
+
+export interface SettlementResultRow {
+  id: string;
+  group_id: string;
+  participant_id: string;
+  participant_code: string;
+  participant_name: string;
+  performance_item: string;
+  judge_count: number;
+  is_trimmed: boolean;
+  dropped_low: number | null;
+  dropped_high: number | null;
+  final_average: number | null;
+  rank_number: number | null;
+  rank_label: string;
+  awards: string[];
+  criterion_averages: Record<string, number>;
+  judges_breakdown: string;
+  settled_at: string;
+}
+
+// ----------------------------------------------------------------------------
+// Google Sheets Apps Script Webhook 標準 JSON Payload 型別（規範第五節）
+// ----------------------------------------------------------------------------
+
+export interface TestWebhookPayload {
+  action: "test";
+}
+
+export interface SubmitScoreWebhookPayload {
+  action: "submit_score";
+  data: {
+    groupName: string;
+    judgeId: string;
+    participantId: string;
+    participantName: string;
+    performanceItem: string;
+    scores: Array<{
+      name: string;
+      score: number;
+      weight: number;
+    }>;
+    weightedTotal: number;
+  };
+}
+
+export interface SettleGroupWebhookResultItem {
+  participantId: string;
+  participantName: string;
+  performanceItem: string;
+  judgesBreakdown: string;
+  finalAverage: number | null;
+  rank: string;
+  awards: string[];
+}
+
+export interface SettleGroupWebhookPayload {
+  action: "settle_group";
+  groupName: string;
+  results: SettleGroupWebhookResultItem[];
+}
+
+export type GoogleSheetsWebhookPayload =
+  | TestWebhookPayload
+  | SubmitScoreWebhookPayload
+  | SettleGroupWebhookPayload;

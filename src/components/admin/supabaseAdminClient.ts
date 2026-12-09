@@ -1,0 +1,1143 @@
+import type {
+  CompetitionGroupRow,
+  GroupCriterionRow,
+  GroupJudgeRow,
+  GroupStatus,
+  ParticipantRow,
+  ScoreItemRow,
+  ScoreSubmissionRow,
+  SettlementResultRow,
+  SpecialAwardRow,
+} from "@/types/database";
+import {
+  calculateJudgeWeightedScore,
+  type CriterionConfig,
+} from "@/lib/scoringEngine";
+
+export interface AdminSession {
+  mode: "supabase" | "demo";
+  accessToken: string | null;
+  email: string;
+  expiresAt?: number;
+}
+
+export interface GroupBundle {
+  group: CompetitionGroupRow;
+  criteria: GroupCriterionRow[];
+  specialAwards: SpecialAwardRow[];
+  participants: ParticipantRow[];
+  judges: GroupJudgeRow[];
+  submissions: ScoreSubmissionRow[];
+  scoreItems: ScoreItemRow[];
+  settlementResults: SettlementResultRow[];
+}
+
+export interface CsvParticipantInput {
+  participant_code: string;
+  name_or_class: string;
+  performance_item: string;
+}
+
+export type RealtimeStatus = "connected" | "connecting" | "disconnected" | "demo";
+
+const SUPABASE_URL = (process.env.NEXT_PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const SUPABASE_ANON_KEY = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY ?? "";
+const ADMIN_DEMO_PASSWORD =
+  process.env.NEXT_PUBLIC_ADMIN_PASSWORD ?? "admin2026";
+
+const SESSION_STORAGE_KEY = "gradingsys_admin_session_v1";
+const DEMO_STORE_KEY = "gradingsys_demo_store_v1";
+
+export function isSupabaseConfigured(): boolean {
+  return Boolean(SUPABASE_URL && SUPABASE_ANON_KEY);
+}
+
+export function getDemoPasswordHint(): string {
+  return process.env.NEXT_PUBLIC_ADMIN_PASSWORD
+    ? "請輸入環境變數設定的管理員密碼"
+    : "預設演示密碼：admin2026";
+}
+
+export function loadAdminSession(): AdminSession | null {
+  if (typeof window === "undefined") return null;
+  try {
+    const raw = window.sessionStorage.getItem(SESSION_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as AdminSession;
+    if (isSupabaseConfigured() && parsed.mode === "demo") {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      return null;
+    }
+    if (parsed.expiresAt && Date.now() > parsed.expiresAt) {
+      window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export function saveAdminSession(session: AdminSession): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.setItem(SESSION_STORAGE_KEY, JSON.stringify(session));
+  } catch {
+    // Ignore storage errors
+  }
+}
+
+export function clearAdminSession(): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.sessionStorage.removeItem(SESSION_STORAGE_KEY);
+  } catch {
+    // Ignore
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Demo LocalStorage Store (graceful fallback when Supabase env vars absent)
+// ----------------------------------------------------------------------------
+
+interface DemoStoreState {
+  groups: CompetitionGroupRow[];
+  criteria: GroupCriterionRow[];
+  specialAwards: SpecialAwardRow[];
+  participants: ParticipantRow[];
+  judges: GroupJudgeRow[];
+  submissions: ScoreSubmissionRow[];
+  scoreItems: ScoreItemRow[];
+  settlementResults: SettlementResultRow[];
+}
+
+function createUuid(): string {
+  if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+    return crypto.randomUUID();
+  }
+  return "xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g, (c) => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === "x" ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
+function createInitialDemoStore(): DemoStoreState {
+  const now = new Date().toISOString();
+  const groupId = createUuid();
+  const c1Id = createUuid();
+  const c2Id = createUuid();
+  const c3Id = createUuid();
+
+  return {
+    groups: [
+      {
+        id: groupId,
+        group_name: "示範組別 — 歌唱組",
+        status: "draft",
+        settled_at: null,
+        created_at: now,
+        updated_at: now,
+      },
+    ],
+    criteria: [
+      { id: c1Id, group_id: groupId, name: "技巧", weight: 40, sort_order: 0, created_at: now },
+      { id: c2Id, group_id: groupId, name: "創意", weight: 30, sort_order: 1, created_at: now },
+      { id: c3Id, group_id: groupId, name: "台風", weight: 30, sort_order: 2, created_at: now },
+    ],
+    specialAwards: [
+      {
+        id: createUuid(),
+        group_id: groupId,
+        award_name: "最具創意獎",
+        criterion_id: c2Id,
+        sort_order: 0,
+        created_at: now,
+      },
+    ],
+    participants: [
+      {
+        id: createUuid(),
+        group_id: groupId,
+        participant_code: "A01",
+        name_or_class: "王小明 / 3年2班",
+        performance_item: "自彈自唱《晴天》",
+        display_order: 0,
+        created_at: now,
+      },
+      {
+        id: createUuid(),
+        group_id: groupId,
+        participant_code: "A02",
+        name_or_class: "李美華 / 2年5班",
+        performance_item: "流行獨唱《小幸運》",
+        display_order: 1,
+        created_at: now,
+      },
+      {
+        id: createUuid(),
+        group_id: groupId,
+        participant_code: "A03",
+        name_or_class: "張大偉 / 1年1班",
+        performance_item: "民謠吉他《稻香》",
+        display_order: 2,
+        created_at: now,
+      },
+    ],
+    judges: [
+      {
+        id: createUuid(),
+        group_id: groupId,
+        auth_user_id: null,
+        judge_code: "Judge-01",
+        display_label: "評審 01",
+        status: "pending",
+        joined_at: null,
+        last_active_at: null,
+        completed_at: null,
+        created_at: now,
+      },
+      {
+        id: createUuid(),
+        group_id: groupId,
+        auth_user_id: null,
+        judge_code: "Judge-02",
+        display_label: "評審 02",
+        status: "pending",
+        joined_at: null,
+        last_active_at: null,
+        completed_at: null,
+        created_at: now,
+      },
+      {
+        id: createUuid(),
+        group_id: groupId,
+        auth_user_id: null,
+        judge_code: "Judge-03",
+        display_label: "評審 03",
+        status: "pending",
+        joined_at: null,
+        last_active_at: null,
+        completed_at: null,
+        created_at: now,
+      },
+    ],
+    submissions: [],
+    scoreItems: [],
+    settlementResults: [],
+  };
+}
+
+function readDemoStore(): DemoStoreState {
+  if (typeof window === "undefined") {
+    return createInitialDemoStore();
+  }
+  try {
+    const raw = window.localStorage.getItem(DEMO_STORE_KEY);
+    if (!raw) {
+      const initial = createInitialDemoStore();
+      window.localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(initial));
+      return initial;
+    }
+    return JSON.parse(raw) as DemoStoreState;
+  } catch {
+    return createInitialDemoStore();
+  }
+}
+
+function writeDemoStore(store: DemoStoreState): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(DEMO_STORE_KEY, JSON.stringify(store));
+  } catch {
+    // Ignore quota errors
+  }
+}
+
+// ----------------------------------------------------------------------------
+// Auth Functions
+// ----------------------------------------------------------------------------
+
+export async function loginAdminWithPassword(password: string): Promise<AdminSession> {
+  const res = await fetch("/api/admin-auth", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+
+  const data = (await res.json().catch(() => ({}))) as {
+    ok?: boolean;
+    mode?: "supabase" | "demo";
+    error?: string;
+  };
+
+  if (!res.ok || !data.ok) {
+    throw new Error(data.error || "管理員密碼錯誤，請重新確認。");
+  }
+
+  const resolvedMode: "supabase" | "demo" = isSupabaseConfigured()
+    ? "supabase"
+    : data.mode ?? "demo";
+
+  const session: AdminSession = {
+    mode: resolvedMode,
+    accessToken: null,
+    email: resolvedMode === "supabase" ? "admin@env-auth" : "admin@local-demo",
+    expiresAt: Date.now() + 12 * 60 * 60 * 1000,
+  };
+  saveAdminSession(session);
+  return session;
+}
+
+export async function loginAdminWithSupabase(
+  email: string,
+  password: string
+): Promise<AdminSession> {
+  if (!isSupabaseConfigured()) {
+    throw new Error("尚未設定 NEXT_PUBLIC_SUPABASE_URL 與 NEXT_PUBLIC_SUPABASE_ANON_KEY。");
+  }
+  const res = await fetch(`${SUPABASE_URL}/auth/v1/token?grant_type=password`, {
+    method: "POST",
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({ email: email.trim(), password }),
+  });
+
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) {
+    throw new Error(
+      data?.error_description || data?.msg || data?.message || `登入失敗 (${res.status})`
+    );
+  }
+
+  const expiresIn = typeof data.expires_in === "number" ? data.expires_in : 3600;
+  const session: AdminSession = {
+    mode: "supabase",
+    accessToken: data.access_token,
+    email: data.user?.email ?? email.trim(),
+    expiresAt: Date.now() + expiresIn * 1000,
+  };
+  saveAdminSession(session);
+  return session;
+}
+
+// ----------------------------------------------------------------------------
+// Supabase REST / RPC Helpers
+// ----------------------------------------------------------------------------
+
+async function supabaseRest<T>(
+  session: AdminSession,
+  path: string,
+  options: RequestInit = {}
+): Promise<T> {
+  const token = session.accessToken ?? SUPABASE_ANON_KEY;
+  const headers: Record<string, string> = {
+    apikey: SUPABASE_ANON_KEY,
+    Authorization: `Bearer ${token}`,
+    "Content-Type": "application/json",
+    ...(options.headers as Record<string, string> | undefined),
+  };
+
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    ...options,
+    headers,
+  });
+
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(
+      errBody?.message || errBody?.details || errBody?.hint || `Supabase 請求失敗 (${res.status})`
+    );
+  }
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await res.text();
+  if (!text) return undefined as T;
+  return JSON.parse(text) as T;
+}
+
+// ----------------------------------------------------------------------------
+// Domain Operations (Unified for Supabase & Demo Mode)
+// ----------------------------------------------------------------------------
+
+export async function fetchAllGroups(
+  session: AdminSession
+): Promise<CompetitionGroupRow[]> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    return [...store.groups].sort(
+      (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
+    );
+  }
+
+  return supabaseRest<CompetitionGroupRow[]>(
+    session,
+    "competition_groups?select=*&order=created_at.desc"
+  );
+}
+
+export async function fetchGroupBundle(
+  session: AdminSession,
+  groupId: string
+): Promise<GroupBundle> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) {
+      throw new Error("找不到指定的比賽組別。");
+    }
+    return {
+      group,
+      criteria: store.criteria
+        .filter((c) => c.group_id === groupId)
+        .sort((a, b) => a.sort_order - b.sort_order),
+      specialAwards: store.specialAwards
+        .filter((a) => a.group_id === groupId)
+        .sort((a, b) => a.sort_order - b.sort_order),
+      participants: store.participants
+        .filter((p) => p.group_id === groupId)
+        .sort((a, b) => a.display_order - b.display_order),
+      judges: store.judges
+        .filter((j) => j.group_id === groupId)
+        .sort((a, b) => a.judge_code.localeCompare(b.judge_code)),
+      submissions: store.submissions.filter((s) => s.group_id === groupId),
+      scoreItems: store.scoreItems.filter((si) => si.group_id === groupId),
+      settlementResults: store.settlementResults
+        .filter((sr) => sr.group_id === groupId)
+        .sort((a, b) => (a.rank_number ?? 9999) - (b.rank_number ?? 9999)),
+    };
+  }
+
+  const encodedId = encodeURIComponent(groupId);
+  const [
+    groups,
+    criteria,
+    specialAwards,
+    participants,
+    judges,
+    submissions,
+    scoreItems,
+    settlementResults,
+  ] = await Promise.all([
+    supabaseRest<CompetitionGroupRow[]>(
+      session,
+      `competition_groups?id=eq.${encodedId}&select=*`
+    ),
+    supabaseRest<GroupCriterionRow[]>(
+      session,
+      `group_criteria?group_id=eq.${encodedId}&select=*&order=sort_order.asc,name.asc`
+    ),
+    supabaseRest<SpecialAwardRow[]>(
+      session,
+      `special_awards?group_id=eq.${encodedId}&select=*&order=sort_order.asc`
+    ),
+    supabaseRest<ParticipantRow[]>(
+      session,
+      `participants?group_id=eq.${encodedId}&select=*&order=display_order.asc,participant_code.asc`
+    ),
+    supabaseRest<GroupJudgeRow[]>(
+      session,
+      `group_judges?group_id=eq.${encodedId}&select=*&order=judge_code.asc`
+    ),
+    supabaseRest<ScoreSubmissionRow[]>(
+      session,
+      `score_submissions?group_id=eq.${encodedId}&select=*`
+    ),
+    supabaseRest<ScoreItemRow[]>(
+      session,
+      `score_items?group_id=eq.${encodedId}&select=*`
+    ),
+    supabaseRest<SettlementResultRow[]>(
+      session,
+      `settlement_results?group_id=eq.${encodedId}&select=*&order=rank_number.asc.nullslast,participant_code.asc`
+    ),
+  ]);
+
+  if (!groups[0]) {
+    throw new Error("找不到指定的比賽組別。");
+  }
+
+  return {
+    group: groups[0],
+    criteria,
+    specialAwards,
+    participants,
+    judges,
+    submissions,
+    scoreItems,
+    settlementResults,
+  };
+}
+
+/**
+ * 嚴格遵守多組別隔離與歷史永久保存規範：
+ * 每次匯入 CSV 必定建立全新 groupId，絕不覆蓋或刪除既有組別。
+ */
+export async function createGroupFromCsv(
+  session: AdminSession,
+  groupName: string,
+  participants: CsvParticipantInput[]
+): Promise<CompetitionGroupRow> {
+  const trimmedName = groupName.trim();
+  if (!trimmedName) {
+    throw new Error("請輸入比賽組別名稱。");
+  }
+  if (participants.length === 0) {
+    throw new Error("CSV 至少需要包含一筆有效的參賽者資料。");
+  }
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    if (store.groups.some((g) => g.group_name === trimmedName)) {
+      throw new Error(`組別名稱「${trimmedName}」已存在，請使用不重複的名稱以隔離歷史紀錄。`);
+    }
+
+    const now = new Date().toISOString();
+    const newGroup: CompetitionGroupRow = {
+      id: createUuid(),
+      group_name: trimmedName,
+      status: "draft",
+      settled_at: null,
+      created_at: now,
+      updated_at: now,
+    };
+
+    const newParticipants: ParticipantRow[] = participants.map((p, idx) => ({
+      id: createUuid(),
+      group_id: newGroup.id,
+      participant_code: p.participant_code.trim(),
+      name_or_class: p.name_or_class.trim(),
+      performance_item: p.performance_item.trim(),
+      display_order: idx,
+      created_at: now,
+    }));
+
+    // 預設附帶 3 項合計 100% 的評分標準方便管理員微調
+    const defaultCriteria: GroupCriterionRow[] = [
+      { id: createUuid(), group_id: newGroup.id, name: "技巧", weight: 40, sort_order: 0, created_at: now },
+      { id: createUuid(), group_id: newGroup.id, name: "創意", weight: 30, sort_order: 1, created_at: now },
+      { id: createUuid(), group_id: newGroup.id, name: "台風", weight: 30, sort_order: 2, created_at: now },
+    ];
+
+    store.groups.push(newGroup);
+    store.participants.push(...newParticipants);
+    store.criteria.push(...defaultCriteria);
+    writeDemoStore(store);
+    return newGroup;
+  }
+
+  // Supabase 模式：先建立 competition_groups，再批次寫入 participants 與預設 criteria
+  const createdGroups = await supabaseRest<CompetitionGroupRow[]>(
+    session,
+    "competition_groups",
+    {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({ group_name: trimmedName, status: "draft" }),
+    }
+  );
+
+  const newGroup = createdGroups[0];
+  if (!newGroup) {
+    throw new Error("建立比賽組別失敗。");
+  }
+
+  await supabaseRest<ParticipantRow[]>(session, "participants", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify(
+      participants.map((p, idx) => ({
+        group_id: newGroup.id,
+        participant_code: p.participant_code.trim(),
+        name_or_class: p.name_or_class.trim(),
+        performance_item: p.performance_item.trim(),
+        display_order: idx,
+      }))
+    ),
+  });
+
+  await supabaseRest<GroupCriterionRow[]>(
+    session,
+    "rpc/save_group_criteria",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        p_group_id: newGroup.id,
+        p_criteria: [
+          { name: "技巧", weight: 40, sort_order: 0 },
+          { name: "創意", weight: 30, sort_order: 1 },
+          { name: "台風", weight: 30, sort_order: 2 },
+        ],
+      }),
+    }
+  );
+
+  return newGroup;
+}
+
+export async function saveGroupCriteria(
+  session: AdminSession,
+  groupId: string,
+  criteria: CriterionConfig[]
+): Promise<GroupCriterionRow[]> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到組別。");
+    if (group.status !== "draft") {
+      throw new Error("組別已開放評分或已結算，無法修改評分標準。");
+    }
+
+    const now = new Date().toISOString();
+    // 保留名稱相同項目的 ID 以維持 special_awards 關聯，其餘重建
+    const existingByName = new Map(
+      store.criteria
+        .filter((c) => c.group_id === groupId)
+        .map((c) => [c.name, c])
+    );
+
+    const nextCriteria: GroupCriterionRow[] = criteria.map((c, idx) => {
+      const prev = existingByName.get(c.name.trim());
+      return {
+        id: prev?.id ?? createUuid(),
+        group_id: groupId,
+        name: c.name.trim(),
+        weight: c.weight,
+        sort_order: idx,
+        created_at: prev?.created_at ?? now,
+      };
+    });
+
+    const validIds = new Set(nextCriteria.map((c) => c.id));
+    store.specialAwards = store.specialAwards.filter(
+      (a) => a.group_id !== groupId || validIds.has(a.criterion_id)
+    );
+    store.criteria = store.criteria.filter((c) => c.group_id !== groupId);
+    store.criteria.push(...nextCriteria);
+    writeDemoStore(store);
+    return nextCriteria;
+  }
+
+  return supabaseRest<GroupCriterionRow[]>(session, "rpc/save_group_criteria", {
+    method: "POST",
+    body: JSON.stringify({
+      p_group_id: groupId,
+      p_criteria: criteria.map((c, idx) => ({
+        name: c.name.trim(),
+        weight: c.weight,
+        sort_order: idx,
+      })),
+    }),
+  });
+}
+
+export async function addSpecialAward(
+  session: AdminSession,
+  groupId: string,
+  awardName: string,
+  criterionId: string
+): Promise<SpecialAwardRow> {
+  const trimmed = awardName.trim();
+  if (!trimmed) throw new Error("請輸入單項獎名稱。");
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到組別。");
+    if (group.status === "settled") throw new Error("已結算組別不可修改單項獎。");
+    if (
+      store.specialAwards.some(
+        (a) => a.group_id === groupId && a.award_name === trimmed
+      )
+    ) {
+      throw new Error(`單項獎「${trimmed}」已存在。`);
+    }
+
+    const next: SpecialAwardRow = {
+      id: createUuid(),
+      group_id: groupId,
+      award_name: trimmed,
+      criterion_id: criterionId,
+      sort_order: store.specialAwards.filter((a) => a.group_id === groupId).length,
+      created_at: new Date().toISOString(),
+    };
+    store.specialAwards.push(next);
+    writeDemoStore(store);
+    return next;
+  }
+
+  const rows = await supabaseRest<SpecialAwardRow[]>(session, "special_awards", {
+    method: "POST",
+    headers: { Prefer: "return=representation" },
+    body: JSON.stringify({
+      group_id: groupId,
+      award_name: trimmed,
+      criterion_id: criterionId,
+    }),
+  });
+  return rows[0];
+}
+
+export async function removeSpecialAward(
+  session: AdminSession,
+  groupId: string,
+  awardId: string
+): Promise<void> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (group?.status === "settled") throw new Error("已結算組別不可刪除單項獎。");
+    store.specialAwards = store.specialAwards.filter(
+      (a) => !(a.group_id === groupId && a.id === awardId)
+    );
+    writeDemoStore(store);
+    return;
+  }
+
+  await supabaseRest<void>(
+    session,
+    `special_awards?id=eq.${encodeURIComponent(awardId)}&group_id=eq.${encodeURIComponent(groupId)}`,
+    { method: "DELETE" }
+  );
+}
+
+export async function dispatchAnonymousJudges(
+  session: AdminSession,
+  groupId: string,
+  judgeCount: number
+): Promise<GroupJudgeRow[]> {
+  if (!Number.isInteger(judgeCount) || judgeCount < 1 || judgeCount > 50) {
+    throw new Error("評審人數 N 須為 1 至 50 之間的整數。");
+  }
+
+  const desiredCodes = Array.from({ length: judgeCount }, (_, idx) => {
+    const num = String(idx + 1).padStart(2, "0");
+    return `Judge-${num}`;
+  });
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到組別。");
+    if (group.status === "settled") throw new Error("已結算組別不可變更評審席次。");
+
+    const now = new Date().toISOString();
+    const existing = store.judges.filter((j) => j.group_id === groupId);
+    const existingByCode = new Map(existing.map((j) => [j.judge_code, j]));
+
+    // 保留已存在且在 1..N 內的評審，新增缺少的席次
+    for (let i = 0; i < desiredCodes.length; i++) {
+      const code = desiredCodes[i];
+      if (!existingByCode.has(code)) {
+        store.judges.push({
+          id: createUuid(),
+          group_id: groupId,
+          auth_user_id: null,
+          judge_code: code,
+          display_label: `評審 ${String(i + 1).padStart(2, "0")}`,
+          status: "pending",
+          joined_at: null,
+          last_active_at: null,
+          completed_at: null,
+          created_at: now,
+        });
+      } else {
+        const prev = existingByCode.get(code)!;
+        if (prev.status === "revoked") {
+          prev.status = "pending";
+        }
+      }
+    }
+
+    // 超出 N 且尚未評分的席次可移除；已有評分的席次改為保留不破壞歷史
+    const desiredSet = new Set(desiredCodes);
+    const submittedJudgeIds = new Set(
+      store.submissions.filter((s) => s.group_id === groupId).map((s) => s.judge_id)
+    );
+
+    store.judges = store.judges.filter((j) => {
+      if (j.group_id !== groupId) return true;
+      if (desiredSet.has(j.judge_code)) return true;
+      return submittedJudgeIds.has(j.id);
+    });
+
+    writeDemoStore(store);
+    return store.judges
+      .filter((j) => j.group_id === groupId)
+      .sort((a, b) => a.judge_code.localeCompare(b.judge_code));
+  }
+
+  // Supabase 模式：查詢現有席次並補齊缺少的 Judge-01..Judge-N
+  const existing = await supabaseRest<GroupJudgeRow[]>(
+    session,
+    `group_judges?group_id=eq.${encodeURIComponent(groupId)}&select=*`
+  );
+  const existingCodes = new Set(existing.map((j) => j.judge_code));
+
+  const toInsert = desiredCodes
+    .map((code, idx) => ({
+      group_id: groupId,
+      judge_code: code,
+      display_label: `評審 ${String(idx + 1).padStart(2, "0")}`,
+      status: "pending" as const,
+    }))
+    .filter((item) => !existingCodes.has(item.judge_code));
+
+  if (toInsert.length > 0) {
+    await supabaseRest<GroupJudgeRow[]>(session, "group_judges", {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(toInsert),
+    });
+  }
+
+  return supabaseRest<GroupJudgeRow[]>(
+    session,
+    `group_judges?group_id=eq.${encodeURIComponent(groupId)}&select=*&order=judge_code.asc`
+  );
+}
+
+export async function updateGroupStatus(
+  session: AdminSession,
+  groupId: string,
+  nextStatus: GroupStatus
+): Promise<CompetitionGroupRow> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到組別。");
+    if (group.status === "settled") {
+      throw new Error("已結算組別永久鎖定，無法變更狀態。");
+    }
+
+    if (nextStatus === "active") {
+      const criteria = store.criteria.filter((c) => c.group_id === groupId);
+      const sum = criteria.reduce((acc, c) => acc + c.weight, 0);
+      if (criteria.length === 0 || Math.abs(sum - 100) > 1e-6) {
+        throw new Error(`無法開放評分：評分項目權重總和必須為 100%（目前為 ${sum}%）。`);
+      }
+      const participants = store.participants.filter((p) => p.group_id === groupId);
+      if (participants.length === 0) {
+        throw new Error("無法開放評分：組內至少需要 1 位參賽者。");
+      }
+    }
+
+    const now = new Date().toISOString();
+    group.status = nextStatus;
+    group.updated_at = now;
+    if (nextStatus === "settled") {
+      group.settled_at = now;
+    }
+    writeDemoStore(store);
+    return { ...group };
+  }
+
+  const payload: Record<string, unknown> = { status: nextStatus };
+  if (nextStatus === "settled") {
+    payload.settled_at = new Date().toISOString();
+  }
+
+  const updated = await supabaseRest<CompetitionGroupRow[]>(
+    session,
+    `competition_groups?id=eq.${encodeURIComponent(groupId)}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(payload),
+    }
+  );
+  return updated[0];
+}
+
+export async function persistSettlementResults(
+  session: AdminSession,
+  groupId: string,
+  rows: Omit<SettlementResultRow, "id" | "settled_at">[]
+): Promise<SettlementResultRow[]> {
+  const now = new Date().toISOString();
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到組別。");
+
+    const savedRows: SettlementResultRow[] = rows.map((r) => ({
+      ...r,
+      id: createUuid(),
+      settled_at: now,
+    }));
+
+    store.settlementResults = store.settlementResults.filter(
+      (sr) => sr.group_id !== groupId
+    );
+    store.settlementResults.push(...savedRows);
+    group.status = "settled";
+    group.settled_at = now;
+    group.updated_at = now;
+    writeDemoStore(store);
+    return savedRows;
+  }
+
+  const inserted = await supabaseRest<SettlementResultRow[]>(
+    session,
+    "settlement_results",
+    {
+      method: "POST",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(rows),
+    }
+  );
+
+  await updateGroupStatus(session, groupId, "settled");
+  return inserted;
+}
+
+/**
+ * 僅供本機 Demo 模式測試即時矩陣與結算流程使用
+ */
+export async function simulateDemoJudgeSubmission(
+  groupId: string,
+  judgeId: string,
+  participantId: string
+): Promise<void> {
+  const store = readDemoStore();
+  const group = store.groups.find((g) => g.id === groupId);
+  if (!group || group.status !== "active") {
+    throw new Error("組別必須處於「開放評分中 (active)」才可模擬評分。");
+  }
+  const already = store.submissions.some(
+    (s) =>
+      s.group_id === groupId &&
+      s.judge_id === judgeId &&
+      s.participant_id === participantId
+  );
+  if (already) {
+    throw new Error("該評審對此參賽者已提交評分（鎖定不可重複）。");
+  }
+
+  const criteria = store.criteria.filter((c) => c.group_id === groupId);
+  const rawScores = criteria.map((c) => ({
+    criterion: c,
+    score: Math.floor(78 + Math.random() * 21), // 78 - 98
+  }));
+
+  const weighted = calculateJudgeWeightedScore(
+    criteria.map((c) => ({ name: c.name, weight: c.weight })),
+    rawScores.map((r) => ({ name: r.criterion.name, score: r.score }))
+  );
+
+  const now = new Date().toISOString();
+  const submissionId = createUuid();
+  store.submissions.push({
+    id: submissionId,
+    group_id: groupId,
+    participant_id: participantId,
+    judge_id: judgeId,
+    weighted_total: weighted.weightedTotal,
+    is_locked: true,
+    submitted_at: now,
+    locked_at: now,
+  });
+
+  for (const r of rawScores) {
+    store.scoreItems.push({
+      id: createUuid(),
+      group_id: groupId,
+      submission_id: submissionId,
+      criterion_id: r.criterion.id,
+      criterion_name: r.criterion.name,
+      weight_snapshot: r.criterion.weight,
+      score: r.score,
+      created_at: now,
+    });
+  }
+
+  const judge = store.judges.find((j) => j.id === judgeId);
+  if (judge) {
+    const totalP = store.participants.filter((p) => p.group_id === groupId).length;
+    const scoredCount = store.submissions.filter(
+      (s) => s.group_id === groupId && s.judge_id === judgeId
+    ).length;
+    judge.joined_at = judge.joined_at ?? now;
+    judge.last_active_at = now;
+    judge.status = totalP > 0 && scoredCount >= totalP ? "completed" : "active";
+    if (judge.status === "completed") {
+      judge.completed_at = now;
+    }
+  }
+
+  writeDemoStore(store);
+}
+
+export async function fetchWebhookUrlSetting(
+  session: AdminSession
+): Promise<string> {
+  const envDefault =
+    process.env.NEXT_PUBLIC_WEBHOOK_URL?.trim() ||
+    process.env.NEXT_PUBLIC_GOOGLE_SHEETS_WEBHOOK_URL?.trim() ||
+    "";
+
+  if (session.mode === "demo") {
+    return envDefault;
+  }
+
+  try {
+    const rows = await supabaseRest<Array<{ key: string; value: string }>>(
+      session,
+      "app_settings?key=eq.google_sheets_webhook_url&select=key,value&limit=1"
+    );
+    const dbVal = rows[0]?.value?.trim();
+    return dbVal || envDefault;
+  } catch {
+    return envDefault;
+  }
+}
+
+export async function saveWebhookUrlSetting(
+  session: AdminSession,
+  url: string
+): Promise<void> {
+  if (session.mode === "demo") return;
+  const trimmed = url.trim();
+  await supabaseRest(session, "app_settings?on_conflict=key", {
+    method: "POST",
+    headers: {
+      Prefer: "resolution=merge-duplicates,return=minimal",
+    },
+    body: JSON.stringify({
+      key: "google_sheets_webhook_url",
+      value: trimmed,
+      updated_at: new Date().toISOString(),
+    }),
+  });
+}
+
+// ----------------------------------------------------------------------------
+// Supabase Realtime WebSocket Subscription (Zero external dependencies)
+// ----------------------------------------------------------------------------
+
+export function subscribeToGroupRealtime(
+  session: AdminSession,
+  groupId: string,
+  onChange: () => void,
+  onStatusChange: (status: RealtimeStatus) => void
+): () => void {
+  if (session.mode === "demo" || !isSupabaseConfigured()) {
+    onStatusChange("demo");
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key === DEMO_STORE_KEY) {
+        onChange();
+      }
+    };
+    if (typeof window !== "undefined") {
+      window.addEventListener("storage", handleStorage);
+    }
+    return () => {
+      if (typeof window !== "undefined") {
+        window.removeEventListener("storage", handleStorage);
+      }
+    };
+  }
+
+  let closed = false;
+  let ws: WebSocket | null = null;
+  let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
+  let refCounter = 1;
+
+  const wsBase = SUPABASE_URL.replace(/^https:/, "wss:").replace(/^http:/, "ws:");
+  const wsUrl = `${wsBase}/realtime/v1/websocket?apikey=${encodeURIComponent(
+    SUPABASE_ANON_KEY
+  )}&vsn=1.0.0`;
+
+  onStatusChange("connecting");
+
+  try {
+    ws = new WebSocket(wsUrl);
+  } catch {
+    onStatusChange("disconnected");
+    return () => {};
+  }
+
+  const sendJoin = (table: string, filter: string) => {
+    if (!ws || ws.readyState !== WebSocket.OPEN) return;
+    const topic = `realtime:public:${table}:${filter}`;
+    const ref = String(refCounter++);
+    ws.send(
+      JSON.stringify({
+        topic,
+        event: "phx_join",
+        payload: {
+          config: {
+            broadcast: { self: false },
+            presence: { key: "" },
+            postgres_changes: [
+              {
+                event: "*",
+                schema: "public",
+                table,
+                filter,
+              },
+            ],
+          },
+          access_token: session.accessToken ?? SUPABASE_ANON_KEY,
+        },
+        ref,
+      })
+    );
+  };
+
+  ws.onopen = () => {
+    if (closed) return;
+    onStatusChange("connected");
+    sendJoin("score_submissions", `group_id=eq.${groupId}`);
+    sendJoin("group_judges", `group_id=eq.${groupId}`);
+    sendJoin("competition_groups", `id=eq.${groupId}`);
+    sendJoin("settlement_results", `group_id=eq.${groupId}`);
+
+    heartbeatTimer = setInterval(() => {
+      if (ws && ws.readyState === WebSocket.OPEN) {
+        ws.send(
+          JSON.stringify({
+            topic: "phoenix",
+            event: "heartbeat",
+            payload: {},
+            ref: String(refCounter++),
+          })
+        );
+      }
+    }, 25000);
+  };
+
+  ws.onmessage = (event) => {
+    try {
+      const msg = JSON.parse(event.data);
+      if (msg.event === "postgres_changes") {
+        onChange();
+      }
+    } catch {
+      // Ignore malformed frames
+    }
+  };
+
+  ws.onerror = () => {
+    if (!closed) onStatusChange("disconnected");
+  };
+
+  ws.onclose = () => {
+    if (!closed) onStatusChange("disconnected");
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+  };
+
+  return () => {
+    closed = true;
+    if (heartbeatTimer) clearInterval(heartbeatTimer);
+    if (ws && (ws.readyState === WebSocket.OPEN || ws.readyState === WebSocket.CONNECTING)) {
+      ws.close();
+    }
+  };
+}

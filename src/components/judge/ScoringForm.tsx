@@ -1,0 +1,479 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+import {
+  ArrowLeft,
+  ArrowRight,
+  Lock,
+  CheckCircle2,
+  Minus,
+  Plus,
+  Send,
+  AlertCircle,
+} from "lucide-react";
+import {
+  calculateJudgeWeightedScore,
+  type CriterionConfig,
+  type CriterionScoreInput,
+} from "@/lib/scoringEngine";
+import type {
+  CompetitionGroupRow,
+  GroupCriterionRow,
+  ParticipantRow,
+} from "@/types/database";
+import {
+  submitAndLockScore,
+  type LockedSubmissionView,
+} from "./judgeClient";
+import {
+  ConfirmSubmitModal,
+  type ConfirmCriterionLine,
+} from "./ConfirmSubmitModal";
+
+interface ScoringFormProps {
+  group: CompetitionGroupRow;
+  criteria: GroupCriterionRow[];
+  participant: ParticipantRow;
+  judgeCode: string;
+  webhookUrl?: string;
+  lockedSubmission: LockedSubmissionView | null;
+  hasNextPending: boolean;
+  onBack: () => void;
+  onLocked: (submission: LockedSubmissionView) => void;
+  onNextPending: () => void;
+}
+
+const DEFAULT_SCORE = 80;
+
+function clampScore(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_SCORE;
+  return Math.min(100, Math.max(1, Math.round(value * 100) / 100));
+}
+
+export function ScoringForm({
+  group,
+  criteria,
+  participant,
+  judgeCode,
+  webhookUrl,
+  lockedSubmission,
+  hasNextPending,
+  onBack,
+  onLocked,
+  onNextPending,
+}: ScoringFormProps) {
+  const isGroupSettled = group.status !== "active";
+  const isReadOnly = Boolean(lockedSubmission) || isGroupSettled;
+
+  // Store raw string values per criterionId so users can clear/type freely
+  const [rawInputs, setRawInputs] = useState<Record<string, string>>(() => {
+    const initial: Record<string, string> = {};
+    if (lockedSubmission) {
+      for (const item of lockedSubmission.items) {
+        initial[item.criterionId] = String(item.score);
+      }
+    } else {
+      for (const c of criteria) {
+        initial[c.id] = String(DEFAULT_SCORE);
+      }
+    }
+    return initial;
+  });
+
+  const [modalOpen, setModalOpen] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+
+  // Parse & validate scores
+  const parsedState = useMemo(() => {
+    const numericScores: Record<string, number> = {};
+    const fieldErrors: Record<string, string> = {};
+    let allValid = true;
+
+    for (const c of criteria) {
+      const lockedItem = lockedSubmission?.items.find(
+        (item) => item.criterionId === c.id
+      );
+      if (lockedItem) {
+        numericScores[c.id] = lockedItem.score;
+        continue;
+      }
+
+      const raw = (rawInputs[c.id] ?? "").trim();
+      if (!raw) {
+        fieldErrors[c.id] = "請輸入分數";
+        allValid = false;
+        continue;
+      }
+      const num = Number(raw);
+      if (!Number.isFinite(num) || num < 1 || num > 100) {
+        fieldErrors[c.id] = "分數須介於 1 至 100 之間";
+        allValid = false;
+        continue;
+      }
+      numericScores[c.id] = Math.round(num * 100) / 100;
+    }
+
+    return { numericScores, fieldErrors, allValid };
+  }, [criteria, rawInputs, lockedSubmission]);
+
+  // Real-time weighted calculation via shared scoringEngine
+  const engineResult = useMemo(() => {
+    if (lockedSubmission) {
+      return {
+        weightedTotal: lockedSubmission.weightedTotal,
+        scoresWithWeights: lockedSubmission.items.map((i) => ({
+          name: i.name,
+          score: i.score,
+          weight: i.weight,
+        })),
+      };
+    }
+
+    if (!parsedState.allValid || criteria.length === 0) {
+      return null;
+    }
+
+    try {
+      const engineCriteria: CriterionConfig[] = criteria.map((c) => ({
+        name: c.name,
+        weight: Number(c.weight),
+      }));
+      const engineScores: CriterionScoreInput[] = criteria.map((c) => ({
+        name: c.name,
+        score: parsedState.numericScores[c.id],
+      }));
+      return calculateJudgeWeightedScore(engineCriteria, engineScores);
+    } catch {
+      return null;
+    }
+  }, [criteria, lockedSubmission, parsedState]);
+
+  const handleScoreChange = (criterionId: string, nextValue: string) => {
+    if (isReadOnly) return;
+    setRawInputs((prev) => ({ ...prev, [criterionId]: nextValue }));
+  };
+
+  const handleStep = (criterionId: string, delta: number) => {
+    if (isReadOnly) return;
+    const current = Number(rawInputs[criterionId]);
+    const base = Number.isFinite(current) ? current : DEFAULT_SCORE;
+    const next = clampScore(base + delta);
+    setRawInputs((prev) => ({ ...prev, [criterionId]: String(next) }));
+  };
+
+  const handleOpenConfirm = () => {
+    if (isReadOnly || !parsedState.allValid || !engineResult) return;
+    setSubmitError(null);
+    setModalOpen(true);
+  };
+
+  const handleConfirmSubmit = async () => {
+    if (isReadOnly || !parsedState.allValid) return;
+    setIsSubmitting(true);
+    setSubmitError(null);
+
+    try {
+      const locked = await submitAndLockScore({
+        group,
+        criteria,
+        participant,
+        judgeCode,
+        scoresByCriterionId: parsedState.numericScores,
+        webhookUrl,
+      });
+      setModalOpen(false);
+      onLocked(locked);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : "提交失敗，請稍後再試。"
+      );
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  const modalLines: ConfirmCriterionLine[] = criteria.map((c) => ({
+    name: c.name,
+    weight: Number(c.weight),
+    score: parsedState.numericScores[c.id] ?? 0,
+  }));
+
+  return (
+    <div className="min-h-screen flex flex-col bg-slate-50 pb-36">
+      {/* =====================================================================
+          高辨識度懸浮固定防呆橫幅（規範第四條：sticky top-0 z-50，特大粗體字）
+         ===================================================================== */}
+      <header className="sticky top-0 z-50 bg-slate-950 text-white border-b-4 border-amber-400 shadow-lg">
+        <div className="max-w-3xl mx-auto px-4 py-3 sm:py-4">
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <button
+              type="button"
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs sm:text-sm font-semibold text-slate-100 transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="w-4 h-4" />
+              <span>返回參賽名單</span>
+            </button>
+
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-1 rounded-md bg-slate-800 text-xs font-semibold text-slate-200">
+                評審：{judgeCode}
+              </span>
+              {lockedSubmission ? (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-300">
+                  <Lock className="w-3.5 h-3.5" />
+                  已評分 (Locked)
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-amber-400/20 border border-amber-400/40 text-xs font-bold text-amber-300">
+                  評分中
+                </span>
+              )}
+            </div>
+          </div>
+
+          <div
+            data-testid="anti-error-banner-target"
+            className="text-2xl sm:text-3xl md:text-4xl font-bold tracking-tight leading-snug text-amber-300 break-words"
+          >
+            {group.group_name} － {participant.participant_code} －{" "}
+            {participant.name_or_class}（{participant.performance_item}）
+          </div>
+        </div>
+      </header>
+
+      {/* Main Scoring Content */}
+      <main className="flex-1 w-full max-w-3xl mx-auto px-4 py-5 space-y-4">
+        {lockedSubmission && (
+          <div className="rounded-2xl bg-emerald-50 border-2 border-emerald-300 p-4 sm:p-5 shadow-xs">
+            <div className="flex items-start gap-3">
+              <div className="p-2 rounded-xl bg-emerald-100 text-emerald-700 shrink-0">
+                <CheckCircle2 className="w-6 h-6" />
+              </div>
+              <div className="flex-1 min-w-0">
+                <h2 className="text-base sm:text-lg font-bold text-emerald-900">
+                  已完成評分並鎖定（Locked）
+                </h2>
+                <p className="text-xs sm:text-sm text-emerald-800 mt-1">
+                  送出時間：
+                  {new Date(lockedSubmission.lockedAt).toLocaleString("zh-TW")}
+                  {lockedSubmission.sheetsSynced === true &&
+                    " · 已即時同步至 Google Sheets"}
+                  {lockedSubmission.sheetsSynced === false &&
+                    " · Google Sheets 同步未完成（資料庫已鎖定保存）"}
+                </p>
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {hasNextPending && (
+                    <button
+                      type="button"
+                      onClick={onNextPending}
+                      className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-sm font-bold shadow-xs cursor-pointer"
+                    >
+                      <span>評分下一位待評參賽者</span>
+                      <ArrowRight className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={onBack}
+                    className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-xl bg-white hover:bg-emerald-100 text-emerald-900 border border-emerald-300 text-sm font-bold cursor-pointer"
+                  >
+                    <span>返回名單</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {!lockedSubmission && isGroupSettled && (
+          <div className="rounded-2xl bg-slate-100 border border-slate-300 p-4 flex items-center gap-3 text-slate-700">
+            <Lock className="w-5 h-5 shrink-0 text-slate-500" />
+            <span className="text-sm font-semibold">
+              此組別已結算鎖定，僅供檢視，無法新增評分。
+            </span>
+          </div>
+        )}
+
+        {/* Unified Criteria Cards */}
+        <section className="space-y-3.5" aria-label="評分項目">
+          {criteria.map((criterion, index) => {
+            const rawVal = rawInputs[criterion.id] ?? "";
+            const numVal = parsedState.numericScores[criterion.id];
+            const errorMsg = parsedState.fieldErrors[criterion.id];
+            const sliderVal =
+              typeof numVal === "number" ? Math.round(numVal) : DEFAULT_SCORE;
+            const contribution =
+              typeof numVal === "number"
+                ? (numVal * Number(criterion.weight)) / 100
+                : null;
+
+            return (
+              <div
+                key={criterion.id}
+                className={`rounded-2xl border p-4 sm:p-5 transition-colors ${
+                  isReadOnly
+                    ? "bg-slate-100/80 border-slate-200"
+                    : errorMsg
+                      ? "bg-white border-rose-300 shadow-xs"
+                      : "bg-white border-slate-200 shadow-xs"
+                }`}
+              >
+                <div className="flex items-start justify-between gap-3 mb-3">
+                  <div>
+                    <div className="flex items-center gap-2">
+                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-indigo-50 text-indigo-700 text-xs font-bold">
+                        {index + 1}
+                      </span>
+                      <h3 className="text-lg font-bold text-slate-900">
+                        {criterion.name}
+                      </h3>
+                    </div>
+                    <p className="text-xs sm:text-sm font-medium text-slate-500 mt-1">
+                      統一權重：
+                      <span className="font-bold text-indigo-700">
+                        {Number(criterion.weight)}%
+                      </span>
+                    </p>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <div className="text-xs text-slate-500 font-medium">
+                      加權貢獻
+                    </div>
+                    <div className="text-base sm:text-lg font-bold text-indigo-700 tabular-nums">
+                      {contribution !== null ? `${contribution.toFixed(2)} 分` : "--"}
+                    </div>
+                  </div>
+                </div>
+
+                {/* Numeric Input + Stepper */}
+                <div className="flex items-center gap-2.5 mb-3">
+                  <button
+                    type="button"
+                    onClick={() => handleStep(criterion.id, -1)}
+                    disabled={isReadOnly || sliderVal <= 1}
+                    aria-label={`${criterion.name} 減 1 分`}
+                    className="w-12 h-12 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 active:bg-slate-200 flex items-center justify-center text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                  >
+                    <Minus className="w-5 h-5" />
+                  </button>
+
+                  <div className="relative flex-1">
+                    <input
+                      type="number"
+                      inputMode="decimal"
+                      min={1}
+                      max={100}
+                      step="any"
+                      disabled={isReadOnly}
+                      value={rawVal}
+                      onChange={(e) =>
+                        handleScoreChange(criterion.id, e.target.value)
+                      }
+                      aria-label={`${criterion.name} 分數（1 到 100）`}
+                      className={`w-full h-12 rounded-xl border text-center text-2xl font-extrabold tabular-nums focus:outline-none focus:ring-2 ${
+                        isReadOnly
+                          ? "bg-slate-200/70 border-slate-300 text-slate-600 cursor-not-allowed"
+                          : errorMsg
+                            ? "bg-white border-rose-400 text-rose-700 focus:ring-rose-500"
+                            : "bg-white border-slate-300 text-slate-900 focus:ring-indigo-600 focus:border-indigo-600"
+                      }`}
+                    />
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => handleStep(criterion.id, 1)}
+                    disabled={isReadOnly || sliderVal >= 100}
+                    aria-label={`${criterion.name} 加 1 分`}
+                    className="w-12 h-12 rounded-xl border border-slate-300 bg-slate-50 hover:bg-slate-100 active:bg-slate-200 flex items-center justify-center text-slate-700 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0"
+                  >
+                    <Plus className="w-5 h-5" />
+                  </button>
+                </div>
+
+                {/* Touch-friendly Slider */}
+                <div className="space-y-1.5">
+                  <input
+                    type="range"
+                    min={1}
+                    max={100}
+                    step={1}
+                    disabled={isReadOnly}
+                    value={sliderVal}
+                    onChange={(e) =>
+                      handleScoreChange(criterion.id, e.target.value)
+                    }
+                    aria-label={`${criterion.name} 滑桿`}
+                    className="judge-slider w-full"
+                  />
+                  <div className="flex justify-between text-[11px] font-medium text-slate-400 px-0.5">
+                    <span>1 分</span>
+                    <span>50 分</span>
+                    <span>100 分</span>
+                  </div>
+                </div>
+
+                {errorMsg && !isReadOnly && (
+                  <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-rose-600">
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                    <span>{errorMsg}</span>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </section>
+      </main>
+
+      {/* Fixed Bottom Total & Submit Bar */}
+      <footer className="fixed bottom-0 inset-x-0 z-40 bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-[0_-4px_20px_rgba(15,23,42,0.08)]">
+        <div className="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between gap-4">
+          <div>
+            <div className="text-xs font-semibold text-slate-500">
+              即時加權總分
+            </div>
+            <div className="text-2xl sm:text-3xl font-extrabold text-indigo-700 tabular-nums">
+              {engineResult ? `${engineResult.weightedTotal.toFixed(2)} 分` : "--"}
+            </div>
+          </div>
+
+          {lockedSubmission ? (
+            <div className="inline-flex items-center gap-2 px-5 h-12 rounded-xl bg-emerald-100 text-emerald-800 font-bold text-sm sm:text-base border border-emerald-300">
+              <Lock className="w-4 h-4" />
+              <span>已評分鎖定</span>
+            </div>
+          ) : (
+            <button
+              type="button"
+              onClick={handleOpenConfirm}
+              disabled={isReadOnly || !parsedState.allValid || !engineResult}
+              className="h-12 px-6 sm:px-8 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-base flex items-center justify-center gap-2 shadow-sm disabled:bg-slate-300 disabled:text-slate-500 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            >
+              <Send className="w-4 h-4" />
+              <span>確認送出</span>
+            </button>
+          )}
+        </div>
+      </footer>
+
+      {/* Two-step Confirmation Modal */}
+      <ConfirmSubmitModal
+        open={modalOpen}
+        isSubmitting={isSubmitting}
+        submitError={submitError}
+        group={group}
+        participant={participant}
+        judgeCode={judgeCode}
+        scoreLines={modalLines}
+        weightedTotal={engineResult?.weightedTotal ?? 0}
+        onCancel={() => {
+          if (!isSubmitting) setModalOpen(false);
+        }}
+        onConfirm={handleConfirmSubmit}
+      />
+    </div>
+  );
+}
