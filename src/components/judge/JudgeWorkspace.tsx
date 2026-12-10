@@ -15,6 +15,9 @@ import {
   Radio,
   ListOrdered,
   Trophy,
+  Sun,
+  Moon,
+  Star,
 } from "lucide-react";
 import type { CompetitionGroupRow } from "@/types/database";
 import {
@@ -31,6 +34,7 @@ import { JudgeEntryGate } from "./JudgeEntryGate";
 import { ScoringForm } from "./ScoringForm";
 
 const JUDGE_CODE_STORAGE_KEY = "gradingsys_judge_code_v1";
+const JUDGE_THEME_STORAGE_KEY = "gradingsys_judge_theme_v1";
 
 type FilterMode = "all" | "pending" | "locked";
 
@@ -61,6 +65,7 @@ export function JudgeWorkspace() {
     string | null
   >(null);
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
+  const [darkMode, setDarkMode] = useState(false);
 
   const supabaseReady = isSupabaseConfigured();
 
@@ -80,8 +85,24 @@ export function JudgeWorkspace() {
         setJudgeCode(saved);
       }
     }
+    const savedTheme = window.localStorage.getItem(JUDGE_THEME_STORAGE_KEY);
+    if (savedTheme === "dark") {
+      setDarkMode(true);
+    }
     setHydrated(true);
   }, [queryJudge, queryWebhook]);
+
+  const toggleTheme = () => {
+    setDarkMode((prev) => {
+      const next = !prev;
+      try {
+        window.localStorage.setItem(JUDGE_THEME_STORAGE_KEY, next ? "dark" : "light");
+      } catch {
+        // Ignore storage errors
+      }
+      return next;
+    });
+  };
 
   const loadGroups = useCallback(
     async (code: string, options?: { silent?: boolean }) => {
@@ -308,16 +329,17 @@ export function JudgeWorkspace() {
             : "bg-gradient-to-b from-slate-900 via-slate-900 to-indigo-950"
         }`}
       >
-        <header className="border-b border-slate-800/80 bg-slate-950/60 backdrop-blur">
+        <header className="bg-[#FFB300] text-[#111827] shadow-sm">
           <div className="max-w-2xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
             <div>
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-                才藝比賽評審端
+              <div className="text-[11px] font-bold uppercase tracking-wider text-[#111827]/75 flex items-center gap-1">
+                <Star className="w-3 h-3 fill-[#111827]" />
+                <span>才藝比賽評審端</span>
               </div>
-              <div className="text-base sm:text-lg font-bold flex items-center gap-2">
+              <div className="text-base sm:text-lg font-extrabold flex items-center gap-2">
                 <span>評審：{judgeCode}</span>
                 {!supabaseReady && (
-                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200 text-[11px] font-semibold">
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/10 text-[#111827] text-[11px] font-bold">
                     <Sparkles className="w-3 h-3" />
                     Demo
                   </span>
@@ -328,9 +350,17 @@ export function JudgeWorkspace() {
             <div className="flex items-center gap-2">
               <button
                 type="button"
+                onClick={toggleTheme}
+                aria-label={darkMode ? "切換為亮色主題" : "切換為深色主題"}
+                className="p-2.5 rounded-xl bg-black/10 hover:bg-black/15 text-[#111827] cursor-pointer"
+              >
+                {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+              </button>
+              <button
+                type="button"
                 onClick={() => void loadGroups(judgeCode)}
                 aria-label="重新整理"
-                className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+                className="p-2.5 rounded-xl bg-black/10 hover:bg-black/15 text-[#111827] cursor-pointer"
               >
                 <RefreshCw
                   className={`w-4 h-4 ${loadingGroups ? "animate-spin" : ""}`}
@@ -339,7 +369,7 @@ export function JudgeWorkspace() {
               <button
                 type="button"
                 onClick={handleSwitchJudge}
-                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#111827] hover:bg-[#1F2937] text-xs font-bold text-white cursor-pointer"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span>切換評審</span>
@@ -506,6 +536,7 @@ export function JudgeWorkspace() {
         webhookUrl={resolveWebhookUrl(queryWebhook)}
         lockedSubmission={submissionsMap[selectedParticipant.id] ?? null}
         hasNextPending={Boolean(nextPendingParticipant)}
+        darkMode={darkMode}
         onBack={() => {
           setSelectedParticipantId(null);
           window.scrollTo({ top: 0, behavior: "smooth" });
@@ -527,18 +558,25 @@ export function JudgeWorkspace() {
   const isSingleOpenLocked = openGroups.length === 1;
 
   return (
-    <div className="min-h-screen bg-slate-50 pb-12">
-      {/* Top App Bar */}
-      <header className="sticky top-0 z-30 bg-slate-900 text-white shadow-md">
+    <div
+      className={`min-h-screen pb-12 transition-colors ${
+        darkMode
+          ? "judge-dark bg-[#121212] text-white"
+          : "bg-[#FFFFFF] text-[#111827]"
+      }`}
+    >
+      {/* Top App Bar (Ratings & Reviews Amber-Gold Brand Bar) */}
+      <header className="sticky top-0 z-30 bg-[#FFB300] text-[#111827] shadow-sm">
         <div className="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between gap-3">
           <div>
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-              才藝比賽評審端
+            <div className="text-[11px] font-bold uppercase tracking-wider text-[#111827]/75 flex items-center gap-1">
+              <Star className="w-3 h-3 fill-[#111827]" />
+              <span>才藝比賽評審端</span>
             </div>
-            <div className="text-lg font-bold flex items-center gap-2">
+            <div className="text-lg font-extrabold flex items-center gap-2">
               <span>評審：{judgeCode}</span>
               {!supabaseReady && (
-                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-400/20 text-amber-200 text-[11px] font-semibold">
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/10 text-[#111827] text-[11px] font-bold">
                   <Sparkles className="w-3 h-3" />
                   Demo
                 </span>
@@ -549,6 +587,15 @@ export function JudgeWorkspace() {
           <div className="flex items-center gap-2">
             <button
               type="button"
+              onClick={toggleTheme}
+              aria-label={darkMode ? "切換為亮色主題" : "切換為深色主題"}
+              title={darkMode ? "切換為亮色主題" : "切換為深色主題"}
+              className="p-2.5 rounded-xl bg-black/10 hover:bg-black/15 text-[#111827] cursor-pointer transition-colors"
+            >
+              {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
               onClick={() => {
                 void loadGroups(judgeCode);
                 if (selectedGroup) {
@@ -556,7 +603,7 @@ export function JudgeWorkspace() {
                 }
               }}
               aria-label="重新整理"
-              className="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+              className="p-2.5 rounded-xl bg-black/10 hover:bg-black/15 text-[#111827] cursor-pointer transition-colors"
             >
               <RefreshCw
                 className={`w-4 h-4 ${
@@ -567,7 +614,7 @@ export function JudgeWorkspace() {
             <button
               type="button"
               onClick={handleSwitchJudge}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-200 cursor-pointer"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#111827] hover:bg-[#1F2937] text-xs font-bold text-white cursor-pointer transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" />
               <span>切換評審</span>
@@ -578,7 +625,7 @@ export function JudgeWorkspace() {
 
       <main className="max-w-3xl mx-auto px-4 py-5 space-y-5">
         {errorMsg && (
-          <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 flex items-start gap-2.5 text-sm text-rose-800">
+          <div className="rounded-xl bg-rose-50 border border-rose-200 p-4 flex items-start gap-2.5 text-sm text-rose-800">
             <AlertTriangle className="w-5 h-5 text-rose-600 shrink-0 mt-0.5" />
             <div>
               <div className="font-bold">資料載入提醒</div>
@@ -588,14 +635,24 @@ export function JudgeWorkspace() {
         )}
 
         {/* 狀況 B（唯一開放組別自動鎖定）vs 狀況 C（2 組以上開放組別切換） */}
-        <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+        <section
+          className={`rounded-xl border p-4 space-y-3 ${
+            darkMode
+              ? "bg-[#1E1E1E] border-[#333333]"
+              : "bg-white border-[#E5E7EB]"
+          }`}
+        >
           {isSingleOpenLocked && selectedGroup ? (
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-slate-900 text-amber-300 font-mono text-xs font-bold">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[#FFB300] text-[#111827] font-mono text-xs font-extrabold">
                   第 {groupOrderMap.get(selectedGroup.id) ?? 1} 組
                 </span>
-                <h2 className="text-lg font-bold text-slate-900">
+                <h2
+                  className={`text-lg font-extrabold ${
+                    darkMode ? "text-white" : "text-[#111827]"
+                  }`}
+                >
                   {selectedGroup.group_name}
                 </h2>
               </div>
@@ -607,7 +664,11 @@ export function JudgeWorkspace() {
           ) : (
             <div className="space-y-3">
               <div className="flex items-center justify-between">
-                <span className="text-sm font-bold text-slate-700">
+                <span
+                  className={`text-sm font-bold ${
+                    darkMode ? "text-zinc-200" : "text-[#374151]"
+                  }`}
+                >
                   選擇評分組別（僅顯示已開放組別，共 {openGroups.length} 組）
                 </span>
                 {selectedGroup && (
@@ -634,17 +695,21 @@ export function JudgeWorkspace() {
                           setSelectedParticipantId(null);
                         }
                       }}
-                      className={`inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-bold transition cursor-pointer ${
+                      className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold transition cursor-pointer border ${
                         isCurrent
-                          ? "bg-indigo-600 text-white shadow-sm"
-                          : "bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200"
+                          ? "bg-[#FFB300] border-[#FFB300] text-[#111827] shadow-xs"
+                          : darkMode
+                            ? "bg-[#242424] border-[#3A3A3A] text-zinc-200 hover:bg-[#2E2E2E]"
+                            : "bg-[#F9FAFB] border-[#E5E7EB] text-[#374151] hover:bg-[#FEF3C7]"
                       }`}
                     >
                       <span
                         className={`px-1.5 py-0.5 rounded text-[11px] font-mono ${
                           isCurrent
-                            ? "bg-indigo-500 text-white"
-                            : "bg-slate-200 text-slate-700"
+                            ? "bg-black/15 text-[#111827]"
+                            : darkMode
+                              ? "bg-[#333333] text-zinc-300"
+                              : "bg-[#E5E7EB] text-[#374151]"
                         }`}
                       >
                         第 {orderNum} 組
@@ -659,30 +724,54 @@ export function JudgeWorkspace() {
 
           {/* Group Unified Criteria Preview */}
           {bundle && bundle.criteria.length > 0 && (
-            <div className="pt-2 border-t border-slate-100 space-y-2">
-              <div className="text-xs font-semibold text-slate-500">
+            <div
+              className={`pt-3 border-t space-y-2 ${
+                darkMode ? "border-[#333333]" : "border-[#F3F4F6]"
+              }`}
+            >
+              <div
+                className={`text-xs font-semibold ${
+                  darkMode ? "text-[#9CA3AF]" : "text-[#6B7280]"
+                }`}
+              >
                 本組統一評分標準（全組一致）：
               </div>
               <div className="flex flex-wrap gap-1.5">
                 {bundle.criteria.map((c) => (
                   <span
                     key={c.id}
-                    className="inline-flex items-center px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-800 text-xs font-semibold"
+                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold ${
+                      darkMode
+                        ? "bg-[#2C2208] text-[#FFD54F] border border-[#FFB300]/30"
+                        : "bg-[#FEF3C7] text-[#92400E]"
+                    }`}
                   >
                     {c.name} {Number(c.weight)}%
                   </span>
                 ))}
               </div>
               {bundle.criteria.some((c) => Boolean(c.description?.trim())) && (
-                <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 space-y-1.5">
+                <div
+                  className={`rounded-lg border p-3 space-y-1.5 ${
+                    darkMode
+                      ? "bg-[#141414] border-[#333333]"
+                      : "bg-[#F9FAFB] border-[#E5E7EB]"
+                  }`}
+                >
                   {bundle.criteria
                     .filter((c) => Boolean(c.description?.trim()))
                     .map((c) => (
                       <div
                         key={`desc-${c.id}`}
-                        className="text-xs text-slate-700 leading-relaxed whitespace-pre-line break-words"
+                        className={`text-xs leading-relaxed whitespace-pre-line break-words ${
+                          darkMode ? "text-zinc-300" : "text-[#374151]"
+                        }`}
                       >
-                        <span className="font-bold text-slate-900">
+                        <span
+                          className={`font-bold ${
+                            darkMode ? "text-white" : "text-[#111827]"
+                          }`}
+                        >
                           {c.name}（{Number(c.weight)}%）：
                         </span>
                         <span>{c.description?.trim()}</span>
@@ -694,27 +783,47 @@ export function JudgeWorkspace() {
           )}
         </section>
 
-        {/* Progress Card */}
+        {/* Progress Summary & Filter Chips (Ratings & Reviews Summary Style) */}
         {bundle && (
-          <section className="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
-            <div className="flex items-center justify-between mb-2">
-              <div className="flex items-center gap-2 text-sm font-bold text-slate-800">
-                <Users className="w-4 h-4 text-indigo-600" />
-                <span>評分進度</span>
+          <section
+            className={`rounded-xl border p-4 space-y-3 ${
+              darkMode
+                ? "bg-[#1E1E1E] border-[#333333]"
+                : "bg-white border-[#E5E7EB]"
+            }`}
+          >
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Star className="w-4 h-4 text-[#FFB300] fill-[#FFB300]" />
+                <span
+                  className={`text-sm font-bold ${
+                    darkMode ? "text-white" : "text-[#111827]"
+                  }`}
+                >
+                  評分進度總覽
+                </span>
               </div>
-              <span className="text-sm font-extrabold text-indigo-700 tabular-nums">
+              <span
+                className={`text-sm font-extrabold tabular-nums ${
+                  darkMode ? "text-[#FFD54F]" : "text-[#B45309]"
+                }`}
+              >
                 已完成 {scoredCount} / {totalCount} 位（{progressPct}%）
               </span>
             </div>
-            <div className="w-full h-2.5 rounded-full bg-slate-100 overflow-hidden">
+            <div
+              className={`w-full h-2.5 rounded-full overflow-hidden ${
+                darkMode ? "bg-[#333333]" : "bg-[#F3F4F6]"
+              }`}
+            >
               <div
-                className="h-full bg-indigo-600 rounded-full transition-all duration-300"
+                className="h-full bg-[#FFB300] rounded-full transition-all duration-300"
                 style={{ width: `${progressPct}%` }}
               />
             </div>
 
             {/* Filter Pills */}
-            <div className="mt-4 flex gap-2">
+            <div className="pt-1 flex gap-2">
               {(
                 [
                   { id: "all", label: `全部 (${totalCount})` },
@@ -726,10 +835,14 @@ export function JudgeWorkspace() {
                   key={tab.id}
                   type="button"
                   onClick={() => setFilterMode(tab.id)}
-                  className={`flex-1 py-2 px-3 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer ${
+                  className={`flex-1 py-2 px-3 rounded-full text-xs sm:text-sm font-bold transition-colors cursor-pointer border ${
                     filterMode === tab.id
-                      ? "bg-slate-900 text-white"
-                      : "bg-slate-100 text-slate-600 hover:bg-slate-200"
+                      ? darkMode
+                        ? "bg-[#2C2208] border-[#FFB300] text-[#FFD54F]"
+                        : "bg-[#FEF3C7] border-[#FFB300] text-[#92400E]"
+                      : darkMode
+                        ? "bg-[#242424] border-[#333333] text-[#9CA3AF] hover:bg-[#2E2E2E]"
+                        : "bg-[#F9FAFB] border-[#E5E7EB] text-[#6B7280] hover:bg-[#F3F4F6]"
                   }`}
                 >
                   {tab.label}
@@ -743,7 +856,13 @@ export function JudgeWorkspace() {
         {bundle && (
           <section className="space-y-3" aria-label="參賽者名單">
             {filteredParticipants.length === 0 ? (
-              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-sm text-slate-500">
+              <div
+                className={`rounded-xl border p-8 text-center text-sm ${
+                  darkMode
+                    ? "bg-[#1E1E1E] border-[#333333] text-[#9CA3AF]"
+                    : "bg-white border-[#E5E7EB] text-[#6B7280]"
+                }`}
+              >
                 此篩選條件下沒有參賽者。
               </div>
             ) : (
@@ -757,34 +876,58 @@ export function JudgeWorkspace() {
                       setSelectedParticipantId(participant.id);
                       window.scrollTo({ top: 0, behavior: "smooth" });
                     }}
-                    className={`w-full text-left rounded-2xl border p-4 transition-all flex items-center justify-between gap-3 cursor-pointer ${
+                    className={`w-full text-left rounded-xl border p-4 transition-all flex items-center justify-between gap-3 cursor-pointer ${
                       locked
-                        ? "bg-emerald-50/50 border-emerald-200 hover:border-emerald-300"
-                        : "bg-white border-slate-200 hover:border-indigo-400 hover:shadow-sm active:scale-[0.99]"
+                        ? darkMode
+                          ? "bg-[#14241B] border-emerald-700/50 hover:border-emerald-500"
+                          : "bg-emerald-50/60 border-emerald-200 hover:border-emerald-300"
+                        : darkMode
+                          ? "bg-[#1E1E1E] border-[#333333] hover:border-[#FFB300]"
+                          : "bg-white border-[#E5E7EB] hover:border-[#FFB300] active:scale-[0.99]"
                     }`}
                   >
                     <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2 mb-1">
-                        <span className="inline-flex items-center px-2.5 py-0.5 rounded-md bg-slate-900 text-white text-xs font-bold">
+                      <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md text-xs font-extrabold ${
+                            darkMode
+                              ? "bg-[#FFB300] text-[#111827]"
+                              : "bg-[#111827] text-white"
+                          }`}
+                        >
                           {participant.participant_code}
                         </span>
                         {locked ? (
                           <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold">
-                            <Lock className="w-3 h-3" />
+                            <CheckCircle2 className="w-3 h-3 text-[#16A34A]" />
                             已評分 (Locked)
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-800 text-xs font-bold">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                              darkMode
+                                ? "bg-[#2C2208] text-[#FFD54F]"
+                                : "bg-[#FEF3C7] text-[#92400E]"
+                            }`}
+                          >
                             <Clock className="w-3 h-3" />
                             待評分
                           </span>
                         )}
                       </div>
 
-                      <div className="text-base sm:text-lg font-bold text-slate-900 truncate">
+                      <div
+                        className={`text-base sm:text-lg font-bold truncate ${
+                          darkMode ? "text-white" : "text-[#111827]"
+                        }`}
+                      >
                         {participant.name_or_class}
                       </div>
-                      <div className="text-sm text-slate-600 truncate mt-0.5">
+                      <div
+                        className={`text-sm truncate mt-0.5 ${
+                          darkMode ? "text-[#9CA3AF]" : "text-[#6B7280]"
+                        }`}
+                      >
                         {participant.performance_item}
                       </div>
                     </div>
@@ -792,20 +935,28 @@ export function JudgeWorkspace() {
                     <div className="flex items-center gap-2 shrink-0">
                       {locked ? (
                         <div className="text-right">
-                          <div className="text-[11px] font-semibold text-emerald-700 flex items-center justify-end gap-1">
-                            <CheckCircle2 className="w-3.5 h-3.5" />
+                          <div className="text-[11px] font-bold text-[#16A34A] flex items-center justify-end gap-1">
+                            <Star className="w-3.5 h-3.5 text-[#FFB300] fill-[#FFB300]" />
                             總分
                           </div>
-                          <div className="text-lg font-extrabold text-emerald-800 tabular-nums">
+                          <div
+                            className={`text-lg font-extrabold tabular-nums ${
+                              darkMode ? "text-emerald-300" : "text-emerald-800"
+                            }`}
+                          >
                             {locked.weightedTotal.toFixed(2)}
                           </div>
                         </div>
                       ) : (
-                        <span className="px-3 py-1.5 rounded-xl bg-indigo-600 text-white text-xs sm:text-sm font-bold">
+                        <span className="px-3.5 py-1.5 rounded-full bg-[#FFB300] text-[#111827] text-xs sm:text-sm font-extrabold">
                           評分
                         </span>
                       )}
-                      <ChevronRight className="w-5 h-5 text-slate-400" />
+                      <ChevronRight
+                        className={`w-5 h-5 ${
+                          darkMode ? "text-[#6B7280]" : "text-[#9CA3AF]"
+                        }`}
+                      />
                     </div>
                   </button>
                 );

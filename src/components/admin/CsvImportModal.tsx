@@ -256,36 +256,36 @@ export function CsvImportModal({
 
   return (
     <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-slate-900 border border-slate-700 rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-        <div className="px-6 py-4 border-b border-slate-800 flex items-center justify-between">
+      <div className="w-full max-w-2xl bg-white border border-[#DDD3CA] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+        <div className="px-6 py-4 border-b border-[#E7DFD8] flex items-center justify-between">
           <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="w-5 h-5 text-indigo-400" />
-            <h2 className="text-base font-bold text-white">
+            <FileSpreadsheet className="w-5 h-5 text-[#E85D2A]" />
+            <h2 className="text-base font-bold text-[#1A1A1A]">
               匯入新比賽組別 (CSV 彈性欄位建檔)
             </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition"
+            className="p-1.5 rounded-lg text-[#6B6560] hover:text-[#1A1A1A] hover:bg-[#EFEAE6] transition"
           >
             <X className="w-5 h-5" />
           </button>
         </div>
 
         <form onSubmit={handleConfirmCreate} className="p-6 space-y-5 overflow-y-auto">
-          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-indigo-500/10 border border-indigo-500/30 text-indigo-200 text-xs">
-            <ShieldAlert className="w-4 h-4 text-indigo-400 shrink-0 mt-0.5" />
+          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FFF5EE] border border-[#E85D2A]/30 text-indigo-200 text-xs">
+            <ShieldAlert className="w-4 h-4 text-[#E85D2A] shrink-0 mt-0.5" />
             <div>
               <p className="font-semibold">多組別資料隔離與歷史永久保存</p>
-              <p className="text-indigo-300/80 mt-0.5">
+              <p className="text-[#C2410C]/80 mt-0.5">
                 每次上傳 CSV 皆會建立獨立的組別 ID（groupId），絕對不會覆蓋或刪除任何既有組別的評分明細與結算報表。
               </p>
             </div>
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+            <label className="block text-xs font-semibold text-[#4A4540] mb-1.5">
               1. 比賽組別名稱（Group Name）<span className="text-rose-400">*</span>
             </label>
             <input
@@ -294,31 +294,31 @@ export function CsvImportModal({
               value={groupName}
               onChange={(e) => setGroupName(e.target.value)}
               placeholder="例如：2026 高中部歌唱組、國中組熱舞賽"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-700 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+              className="w-full px-3.5 py-2.5 bg-[#FAF7F5] border border-[#DDD3CA] rounded-xl text-sm text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
             />
           </div>
 
           <div className="space-y-2">
             <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-slate-300">
+              <label className="text-xs font-semibold text-[#4A4540]">
                 2. 上傳參賽者名單 (.csv) <span className="text-rose-400">*</span>
               </label>
               <button
                 type="button"
                 onClick={handleDownloadSampleCsv}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-indigo-400 hover:text-indigo-300 transition"
+                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E85D2A] hover:text-[#C2410C] transition"
               >
                 <Download className="w-3.5 h-3.5" />
                 下載標準範例 CSV
               </button>
             </div>
 
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-slate-700 hover:border-indigo-500 rounded-xl p-6 bg-slate-950/60 cursor-pointer transition">
-              <Upload className="w-7 h-7 text-slate-400 mb-2" />
-              <span className="text-sm font-medium text-slate-200">
+            <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#DDD3CA] hover:border-indigo-500 rounded-xl p-6 bg-[#FAF7F5] cursor-pointer transition">
+              <Upload className="w-7 h-7 text-[#6B6560] mb-2" />
+              <span className="text-sm font-medium text-[#2D2926]">
                 {fileName ? `已選擇：${fileName}` : "點擊選擇 .csv 檔案"}
               </span>
-              <span className="text-xs text-slate-500 mt-1">
+              <span className="text-xs text-[#8C847D] mt-1">
                 支援任意欄位名稱與 1 欄、2 欄或 3 欄以上格式，上傳後可自由對應欄位
               </span>
               <input
@@ -331,21 +331,21 @@ export function CsvImportModal({
           </div>
 
           {headers.length > 0 && (
-            <div className="p-4 rounded-xl bg-slate-950 border border-slate-800 space-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-sky-300">
+            <div className="p-4 rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] space-y-3">
+              <div className="flex items-center gap-2 text-xs font-semibold text-sky-700">
                 <Wand2 className="w-4 h-4" />
                 <span>3. 欄位對應設定（已自動配對，可依需求自由調整）</span>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
                     參賽編號
                   </label>
                   <select
                     value={String(codeCol)}
                     onChange={(e) => setCodeCol(parseSelectValue(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-[#DDD3CA] text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
                   >
                     <option value="auto">自動產生序號（01, 02...）</option>
                     {headers.map((h, idx) => (
@@ -357,13 +357,13 @@ export function CsvImportModal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
                     姓名/班級
                   </label>
                   <select
                     value={String(nameCol)}
                     onChange={(e) => setNameCol(parseSelectValue(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-[#DDD3CA] text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
                   >
                     <option value="none">留空（預設填入 &quot;-&quot;）</option>
                     {headers.map((h, idx) => (
@@ -375,13 +375,13 @@ export function CsvImportModal({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] font-semibold text-slate-400 mb-1">
+                  <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
                     表演項目
                   </label>
                   <select
                     value={String(itemCol)}
                     onChange={(e) => setItemCol(parseSelectValue(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-[#DDD3CA] text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
                   >
                     <option value="none">留空（預設填入 &quot;-&quot;）</option>
                     {headers.map((h, idx) => (
@@ -396,14 +396,14 @@ export function CsvImportModal({
           )}
 
           {duplicateCodeWarning && (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs">
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 text-xs">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
               <span>{duplicateCodeWarning}</span>
             </div>
           )}
 
           {parseError && (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+            <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 text-xs">
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{parseError}</span>
             </div>
@@ -415,19 +415,19 @@ export function CsvImportModal({
                 <CheckCircle2 className="w-4 h-4" />
                 已成功解析 {participants.length} 位參賽者名單預覽
               </div>
-              <div className="max-h-48 overflow-y-auto border border-slate-800 rounded-xl bg-slate-950">
+              <div className="max-h-48 overflow-y-auto border border-[#E7DFD8] rounded-xl bg-[#FAF7F5]">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-900 text-slate-400 sticky top-0">
+                  <thead className="bg-white text-[#6B6560] sticky top-0">
                     <tr>
                       <th className="px-3 py-2">參賽編號</th>
                       <th className="px-3 py-2">姓名/班級</th>
                       <th className="px-3 py-2">表演項目</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-800/80 text-slate-200">
+                  <tbody className="divide-y divide-slate-800/80 text-[#2D2926]">
                     {participants.map((p) => (
                       <tr key={p.participant_code}>
-                        <td className="px-3 py-2 font-mono font-semibold text-indigo-300">
+                        <td className="px-3 py-2 font-mono font-semibold text-[#C2410C]">
                           {p.participant_code}
                         </td>
                         <td className="px-3 py-2">{p.name_or_class}</td>
@@ -440,18 +440,18 @@ export function CsvImportModal({
             </div>
           )}
 
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-slate-800">
+          <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E7DFD8]">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-semibold transition"
+              className="px-4 py-2 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] text-[#4A4540] text-xs font-semibold transition"
             >
               取消
             </button>
             <button
               type="submit"
               disabled={submitting || participants.length === 0 || !groupName.trim()}
-              className="px-5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold transition shadow"
+              className="px-5 py-2 rounded-xl bg-[#E85D2A] hover:bg-[#D14D1D] disabled:opacity-50 text-white text-xs font-semibold transition shadow"
             >
               {submitting ? "建檔中..." : "確認建立獨立組別"}
             </button>

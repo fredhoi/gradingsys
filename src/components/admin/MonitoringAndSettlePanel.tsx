@@ -369,15 +369,15 @@ export function MonitoringAndSettlePanel({
   return (
     <div className="space-y-6">
       {/* 即時評分進度監控矩陣 */}
-      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white border border-[#E7DFD8] rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2.5">
             <Activity className="w-5 h-5 text-emerald-400" />
             <div>
-              <h2 className="text-base font-bold text-white">
+              <h2 className="text-base font-bold text-[#1A1A1A]">
                 即時評分進度矩陣（參賽者 × 評審）
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#6B6560]">
                 完成進度：{completedCells} / {totalCells} 筆評分已鎖定 ·{" "}
                 {completedJudgesCount} / {globalJudgeCount} 位評審已完成
                 {allCompleted && "（全部完成！）"}
@@ -386,7 +386,7 @@ export function MonitoringAndSettlePanel({
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
-            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-300 cursor-pointer">
+            <label className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] text-xs text-[#4A4540] cursor-pointer">
               <input
                 type="checkbox"
                 checked={autoSettle}
@@ -401,7 +401,7 @@ export function MonitoringAndSettlePanel({
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] text-[#2D2926] text-xs font-semibold transition"
             >
               <RefreshCw
                 className={`w-3.5 h-3.5 ${refreshing ? "animate-spin" : ""}`}
@@ -424,22 +424,22 @@ export function MonitoringAndSettlePanel({
         </div>
 
         {settleError && (
-          <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-300 text-xs">
+          <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 text-xs">
             <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
             <span>{settleError}</span>
           </div>
         )}
 
         {participants.length === 0 || activeJudges.length === 0 ? (
-          <div className="p-6 text-center rounded-xl bg-slate-950 border border-slate-800 text-xs text-slate-400">
+          <div className="p-6 text-center rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] text-xs text-[#6B6560]">
             請確認組別內已有參賽者名單且已產生評審席次。
           </div>
         ) : (
-          <div className="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950">
+          <div className="overflow-x-auto border border-[#E7DFD8] rounded-xl bg-[#FAF7F5]">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900 text-slate-300 border-b border-slate-800">
+              <thead className="bg-white text-[#4A4540] border-b border-[#E7DFD8]">
                 <tr>
-                  <th className="px-3.5 py-2.5 sticky left-0 bg-slate-900 z-10 min-w-[180px]">
+                  <th className="px-3.5 py-2.5 sticky left-0 bg-white z-10 min-w-[180px]">
                     參賽者
                   </th>
                   {activeJudges.map((j) => {
@@ -468,7 +468,7 @@ export function MonitoringAndSettlePanel({
                                     ? "組別已結算，請先於組別紀錄管理解除結算"
                                     : `刪除 ${j.judge_code} 於此組別的評分並退回重評`
                                 }
-                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/30 text-amber-300 text-[10px] font-sans font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
+                                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-amber-500/15 hover:bg-amber-500/30 border border-amber-500/30 text-amber-700 text-[10px] font-sans font-semibold disabled:opacity-40 disabled:cursor-not-allowed transition"
                               >
                                 <RotateCcw className="w-2.5 h-2.5" />
                                 重設／退回重評
@@ -482,18 +482,18 @@ export function MonitoringAndSettlePanel({
               </thead>
               <tbody className="divide-y divide-slate-800/80">
                 {participants.map((p) => (
-                  <tr key={p.id} className="hover:bg-slate-900/50">
-                    <td className="px-3.5 py-2.5 sticky left-0 bg-slate-950 z-10 border-r border-slate-800/70">
-                      <div className="font-mono font-bold text-indigo-300">
+                  <tr key={p.id} className="hover:bg-[#FAF7F5]">
+                    <td className="px-3.5 py-2.5 sticky left-0 bg-[#FAF7F5] z-10 border-r border-[#E7DFD8]/70">
+                      <div className="font-mono font-bold text-[#C2410C]">
                         {p.participant_code} — {p.name_or_class}
                       </div>
-                      <div className="text-[11px] text-slate-400 truncate max-w-[220px]">
+                      <div className="text-[11px] text-[#6B6560] truncate max-w-[220px]">
                         {p.performance_item}
                       </div>
                       {((p.admin_bonuses?.length ?? 0) > 0 || p.is_overtime) && (
                         <div className="flex flex-wrap gap-1 mt-1">
                           {(p.admin_bonuses ?? []).length > 0 && (
-                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 font-mono text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-700 font-mono text-[10px] font-semibold">
                               行政{" "}
                               {(() => {
                                 const sum = (p.admin_bonuses ?? []).reduce(
@@ -505,7 +505,7 @@ export function MonitoringAndSettlePanel({
                             </span>
                           )}
                           {p.is_overtime && (
-                            <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono text-[10px] font-semibold">
+                            <span className="px-1.5 py-0.5 rounded bg-rose-500/20 text-rose-700 font-mono text-[10px] font-semibold">
                               超時 -5
                             </span>
                           )}
@@ -517,7 +517,7 @@ export function MonitoringAndSettlePanel({
                       if (sub) {
                         return (
                           <td key={j.id} className="px-3 py-2.5 text-center">
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-mono font-semibold">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/30 text-emerald-700 font-mono font-semibold">
                               <Lock className="w-3 h-3" />
                               {Number(sub.weighted_total).toFixed(2)}
                             </span>
@@ -533,14 +533,14 @@ export function MonitoringAndSettlePanel({
                             <button
                               type="button"
                               onClick={() => onSimulateScore(j.id, p.id)}
-                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-indigo-600 text-slate-300 hover:text-white text-[11px] transition"
+                              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-[#EFEAE6] hover:bg-[#E85D2A] text-[#4A4540] hover:text-white text-[11px] transition"
                               title="Demo 模式：點擊模擬此評審送出評分"
                             >
                               <Sparkles className="w-3 h-3" />
                               模擬送分
                             </button>
                           ) : (
-                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-slate-900 border border-slate-800 text-slate-500">
+                            <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white border border-[#E7DFD8] text-[#8C847D]">
                               <Clock className="w-3 h-3" />
                               待評分
                             </span>
@@ -558,29 +558,29 @@ export function MonitoringAndSettlePanel({
 
       {/* 結算排行榜結果 */}
       {settlementResults.length > 0 && (
-        <section className="bg-slate-900 border border-indigo-500/40 rounded-2xl p-5 space-y-4">
+        <section className="bg-white border border-[#E85D2A]/40 rounded-2xl p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2.5">
               <Trophy className="w-5 h-5 text-amber-400" />
               <div>
-                <h2 className="text-base font-bold text-white">
+                <h2 className="text-base font-bold text-[#1A1A1A]">
                   結算榜單與獎項公布 — {group.group_name}
                 </h2>
-                <p className="text-xs text-slate-400">
+                <p className="text-xs text-[#6B6560]">
                   N ≥ 3 自動去除最高與最低分；N ≤ 2 保留全部平均並標示未去極值
                 </p>
               </div>
             </div>
 
-            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-indigo-500/15 border border-indigo-500/30 text-indigo-300 text-xs font-semibold">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#FFEDD5] border border-[#E85D2A]/30 text-[#C2410C] text-xs font-semibold">
               <CheckCircle2 className="w-3.5 h-3.5" />
               歷史紀錄已永久保存
             </span>
           </div>
 
-          <div className="overflow-x-auto border border-slate-800 rounded-xl bg-slate-950">
+          <div className="overflow-x-auto border border-[#E7DFD8] rounded-xl bg-[#FAF7F5]">
             <table className="w-full text-left text-xs">
-              <thead className="bg-slate-900 text-slate-300 border-b border-slate-800">
+              <thead className="bg-white text-[#4A4540] border-b border-[#E7DFD8]">
                 <tr>
                   <th className="px-3.5 py-2.5">名次</th>
                   <th className="px-3.5 py-2.5">參賽者 / 表演項目</th>
@@ -594,32 +594,32 @@ export function MonitoringAndSettlePanel({
               </thead>
               <tbody className="divide-y divide-slate-800/80">
                 {settlementResults.map((row) => (
-                  <tr key={row.id} className="hover:bg-slate-900/50">
-                    <td className="px-3.5 py-3 font-bold text-amber-300 whitespace-nowrap">
+                  <tr key={row.id} className="hover:bg-[#FAF7F5]">
+                    <td className="px-3.5 py-3 font-bold text-amber-700 whitespace-nowrap">
                       {row.rank_label}
                     </td>
                     <td className="px-3.5 py-3">
-                      <div className="font-semibold text-white">
-                        <span className="font-mono text-indigo-300 mr-1.5">
+                      <div className="font-semibold text-[#1A1A1A]">
+                        <span className="font-mono text-[#C2410C] mr-1.5">
                           {row.participant_code}
                         </span>
                         {row.participant_name}
                       </div>
-                      <div className="text-[11px] text-slate-400">
+                      <div className="text-[11px] text-[#6B6560]">
                         {row.performance_item}
                       </div>
                     </td>
-                    <td className="px-3.5 py-3 text-slate-300 font-mono text-[11px]">
+                    <td className="px-3.5 py-3 text-[#4A4540] font-mono text-[11px]">
                       <div>{row.judges_breakdown || "—"}</div>
                       {row.judge_count > 0 && (
-                        <div className="text-slate-500 mt-0.5">
+                        <div className="text-[#8C847D] mt-0.5">
                           {row.is_trimmed
                             ? `已去極值（最低 ${row.dropped_low} / 最高 ${row.dropped_high}）`
                             : `未去極值（有效評審 N=${row.judge_count} ≤ 2）`}
                         </div>
                       )}
                     </td>
-                    <td className="px-3.5 py-3 text-right font-mono text-slate-200">
+                    <td className="px-3.5 py-3 text-right font-mono text-[#2D2926]">
                       {row.judges_average !== null
                         ? Number(row.judges_average).toFixed(2)
                         : "—"}
@@ -627,13 +627,13 @@ export function MonitoringAndSettlePanel({
                     <td className="px-3.5 py-3 text-right font-mono">
                       {Number(row.admin_bonus_total ?? 0) !== 0 ? (
                         <div>
-                          <span className="text-emerald-300 font-semibold">
+                          <span className="text-emerald-700 font-semibold">
                             {Number(row.admin_bonus_total) >= 0
                               ? `+${Number(row.admin_bonus_total)}`
                               : Number(row.admin_bonus_total)}
                           </span>
                           {row.admin_bonus_detail && (
-                            <div className="text-[10px] text-slate-400">
+                            <div className="text-[10px] text-[#6B6560]">
                               {row.admin_bonus_detail}
                             </div>
                           )}
@@ -644,14 +644,14 @@ export function MonitoringAndSettlePanel({
                     </td>
                     <td className="px-3.5 py-3 text-right font-mono">
                       {Number(row.overtime_penalty ?? 0) > 0 ? (
-                        <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-300 font-bold">
+                        <span className="px-2 py-0.5 rounded bg-rose-500/20 border border-rose-500/40 text-rose-700 font-bold">
                           -{Number(row.overtime_penalty)}
                         </span>
                       ) : (
                         <span className="text-slate-600">—</span>
                       )}
                     </td>
-                    <td className="px-3.5 py-3 text-right font-mono font-bold text-base text-emerald-300">
+                    <td className="px-3.5 py-3 text-right font-mono font-bold text-base text-emerald-700">
                       {row.final_average !== null
                         ? Number(row.final_average).toFixed(2)
                         : "—"}
@@ -662,7 +662,7 @@ export function MonitoringAndSettlePanel({
                           row.awards.map((award) => (
                             <span
                               key={award}
-                              className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-200 font-semibold text-[11px]"
+                              className="px-2 py-0.5 rounded-md bg-amber-500/15 border border-amber-500/30 text-amber-800 font-semibold text-[11px]"
                             >
                               {award}
                             </span>
@@ -681,14 +681,14 @@ export function MonitoringAndSettlePanel({
       )}
 
       {/* Google Sheets Webhook 同步區 */}
-      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-3.5">
+      <section className="bg-white border border-[#E7DFD8] rounded-2xl p-5 space-y-3.5">
         <div className="flex items-center gap-2.5">
           <Sheet className="w-5 h-5 text-emerald-400" />
           <div>
-            <h2 className="text-sm font-bold text-white">
+            <h2 className="text-sm font-bold text-[#1A1A1A]">
               Google Sheets Apps Script Webhook 實時同步
             </h2>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#6B6560]">
               使用 text/plain;charset=utf-8 標頭傳送 test 與 settle_group 標準 JSON Payload
             </p>
           </div>
@@ -703,13 +703,13 @@ export function MonitoringAndSettlePanel({
               saveWebhookUrl(e.target.value);
             }}
             placeholder="https://script.google.com/macros/s/.../exec"
-            className="flex-1 px-3.5 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500"
+            className="flex-1 px-3.5 py-2 bg-[#FAF7F5] border border-[#DDD3CA] rounded-xl text-xs text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-emerald-500"
           />
           <button
             type="button"
             disabled={testingWebhook}
             onClick={handleTestWebhook}
-            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-xs font-semibold transition shrink-0"
+            className="inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] disabled:opacity-50 text-[#2D2926] text-xs font-semibold transition shrink-0"
           >
             <TestTube2 className="w-3.5 h-3.5" />
             {testingWebhook ? "測試中..." : "測試連線 (test)"}
@@ -729,8 +729,8 @@ export function MonitoringAndSettlePanel({
           <div
             className={`px-3.5 py-2 rounded-xl border text-xs ${
               webhookStatus.type === "ok"
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700"
+                : "bg-rose-500/10 border-rose-500/30 text-rose-700"
             }`}
           >
             {webhookStatus.text}
@@ -749,11 +749,11 @@ export function MonitoringAndSettlePanel({
           description={
             <>
               確定要重設評審{" "}
-              <strong className="text-white font-mono">
+              <strong className="text-[#1A1A1A] font-mono">
                 {pendingResetJudge.judge_code}
               </strong>{" "}
               在組別{" "}
-              <strong className="text-white">
+              <strong className="text-[#1A1A1A]">
                 「{group.group_name}」
               </strong>{" "}
               的評分進度嗎？

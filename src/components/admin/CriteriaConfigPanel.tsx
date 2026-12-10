@@ -180,17 +180,17 @@ export function CriteriaConfigPanel({
   const criterionNameById = new Map(criteria.map((c) => [c.id, c.name]));
 
   return (
-    <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-6">
+    <section className="bg-white border border-[#E7DFD8] rounded-2xl p-5 space-y-6">
       {/* 統一評分標準設定 */}
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
-            <Sliders className="w-5 h-5 text-indigo-400" />
+            <Sliders className="w-5 h-5 text-[#E85D2A]" />
             <div>
-              <h2 className="text-base font-bold text-white">
+              <h2 className="text-base font-bold text-[#1A1A1A]">
                 全組統一評分標準與權重
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="text-xs text-[#6B6560]">
                 同組所有參賽者強制套用相同評分項目與百分比（禁止個別參賽者自訂權重）
               </p>
             </div>
@@ -199,8 +199,8 @@ export function CriteriaConfigPanel({
           <div
             className={`inline-flex items-center gap-1.5 px-3 py-1 rounded-xl border text-xs font-bold ${
               isSumValid
-                ? "bg-emerald-500/15 text-emerald-300 border-emerald-500/30"
-                : "bg-rose-500/15 text-rose-300 border-rose-500/30"
+                ? "bg-emerald-500/15 text-emerald-700 border-emerald-500/30"
+                : "bg-rose-500/15 text-rose-700 border-rose-500/30"
             }`}
           >
             {isSumValid ? (
@@ -213,7 +213,7 @@ export function CriteriaConfigPanel({
         </div>
 
         {isCriteriaLocked && (
-          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-slate-800/80 border border-slate-700 text-xs text-slate-300">
+          <div className="flex items-center gap-2 px-3.5 py-2.5 rounded-xl bg-[#F3EDE7] border border-[#DDD3CA] text-xs text-[#4A4540]">
             <Lock className="w-4 h-4 text-amber-400 shrink-0" />
             組別已進入「{groupStatus === "active" ? "開放評分中" : "已結算鎖定"}」，為確保公平性，評分項目與權重已鎖定不可修改。
           </div>
@@ -223,7 +223,7 @@ export function CriteriaConfigPanel({
           {rows.map((row, idx) => (
             <div
               key={row.localId}
-              className="p-3 rounded-xl bg-slate-950/70 border border-slate-800 space-y-2"
+              className="p-3 rounded-xl bg-[#FAF7F5]/70 border border-[#E7DFD8] space-y-2"
             >
               <div className="grid grid-cols-12 gap-2.5 items-center">
                 <div className="col-span-7 sm:col-span-8">
@@ -240,7 +240,7 @@ export function CriteriaConfigPanel({
                       );
                     }}
                     placeholder={`評分項目 ${idx + 1}（如：技巧、創意、台風）`}
-                    className="w-full px-3 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full px-3 py-2 bg-[#FAF7F5] border border-[#DDD3CA] disabled:opacity-60 rounded-xl text-sm text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
                   />
                 </div>
                 <div className="col-span-3 sm:col-span-3 relative">
@@ -259,9 +259,9 @@ export function CriteriaConfigPanel({
                         )
                       );
                     }}
-                    className="w-full pl-3 pr-7 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-white font-mono text-right focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                    className="w-full pl-3 pr-7 py-2 bg-[#FAF7F5] border border-[#DDD3CA] disabled:opacity-60 rounded-xl text-sm text-[#1A1A1A] font-mono text-right focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
                   />
-                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-slate-400">
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-[#6B6560]">
                     %
                   </span>
                 </div>
@@ -270,7 +270,7 @@ export function CriteriaConfigPanel({
                     type="button"
                     disabled={isCriteriaLocked || rows.length <= 1}
                     onClick={() => handleRemoveRow(row.localId)}
-                    className="p-2 rounded-xl text-slate-400 hover:text-rose-400 hover:bg-slate-800 disabled:opacity-30 transition"
+                    className="p-2 rounded-xl text-[#6B6560] hover:text-rose-400 hover:bg-[#EFEAE6] disabled:opacity-30 transition"
                     title="移除項目"
                   >
                     <Trash2 className="w-4 h-4" />
@@ -280,13 +280,13 @@ export function CriteriaConfigPanel({
 
               {isCriteriaLocked ? (
                 row.description.trim() ? (
-                  <p className="px-1 text-xs text-slate-400 leading-relaxed whitespace-pre-line break-words">
+                  <p className="px-1 text-xs text-[#6B6560] leading-relaxed whitespace-pre-line break-words">
                     {row.description.trim()}
                   </p>
                 ) : null
               ) : (
                 <div className="space-y-1">
-                  <label className="block text-[11px] font-medium text-slate-400">
+                  <label className="block text-[11px] font-medium text-[#6B6560]">
                     評分說明 / 細則（選填）
                   </label>
                   <textarea
@@ -303,7 +303,7 @@ export function CriteriaConfigPanel({
                       );
                     }}
                     placeholder="例如：音準穩定度、節奏感、情感表達（可留空）"
-                    className="w-full px-3 py-1.5 bg-slate-950 border border-slate-800 rounded-xl text-xs text-slate-200 placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500 resize-y"
+                    className="w-full px-3 py-1.5 bg-[#FAF7F5] border border-[#E7DFD8] rounded-xl text-xs text-[#2D2926] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-[#E85D2A] resize-y"
                   />
                 </div>
               )}
@@ -315,8 +315,8 @@ export function CriteriaConfigPanel({
           <div
             className={`px-3.5 py-2.5 rounded-xl border text-xs ${
               criteriaMsg.type === "ok"
-                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-300"
-                : "bg-rose-500/10 border-rose-500/30 text-rose-300"
+                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-700"
+                : "bg-rose-500/10 border-rose-500/30 text-rose-700"
             }`}
           >
             {criteriaMsg.text}
@@ -328,7 +328,7 @@ export function CriteriaConfigPanel({
             <button
               type="button"
               onClick={handleAddRow}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] text-[#2D2926] text-xs font-semibold transition"
             >
               <Plus className="w-4 h-4" />
               新增評分項目
@@ -338,7 +338,7 @@ export function CriteriaConfigPanel({
               type="button"
               disabled={savingCriteria || !isSumValid}
               onClick={handleSave}
-              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-50 text-white text-xs font-semibold transition shadow"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#E85D2A] hover:bg-[#D14D1D] disabled:opacity-50 text-white text-xs font-semibold transition shadow"
             >
               <Save className="w-4 h-4" />
               {savingCriteria
@@ -352,14 +352,14 @@ export function CriteriaConfigPanel({
       </div>
 
       {/* 單項最高分獎設定 */}
-      <div className="pt-5 border-t border-slate-800 space-y-3.5">
+      <div className="pt-5 border-t border-[#E7DFD8] space-y-3.5">
         <div className="flex items-center gap-2">
           <Award className="w-5 h-5 text-amber-400" />
           <div>
-            <h3 className="text-sm font-bold text-white">
+            <h3 className="text-sm font-bold text-[#1A1A1A]">
               自訂單項最高分獎（Special Awards）
             </h3>
-            <p className="text-xs text-slate-400">
+            <p className="text-xs text-[#6B6560]">
               綁定至特定評分項目，結算時自動頒發給該單項原始平均分最高者（支援並列）
             </p>
           </div>
@@ -370,7 +370,7 @@ export function CriteriaConfigPanel({
             {specialAwards.map((award) => (
               <div
                 key={award.id}
-                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-200"
+                className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl bg-amber-500/10 border border-amber-500/30 text-xs text-amber-800"
               >
                 <span className="font-semibold">{award.award_name}</span>
                 <span className="text-amber-400/80">
@@ -380,7 +380,7 @@ export function CriteriaConfigPanel({
                   <button
                     type="button"
                     onClick={() => onRemoveSpecialAward(award.id)}
-                    className="text-amber-300/70 hover:text-rose-400 transition ml-1"
+                    className="text-amber-700/70 hover:text-rose-400 transition ml-1"
                     title="刪除單項獎"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -390,7 +390,7 @@ export function CriteriaConfigPanel({
             ))}
           </div>
         ) : (
-          <p className="text-xs text-slate-500">尚未設定單項最高分獎（可選填）。</p>
+          <p className="text-xs text-[#8C847D]">尚未設定單項最高分獎（可選填）。</p>
         )}
 
         {!isAwardsLocked && criteria.length > 0 && (
@@ -400,15 +400,15 @@ export function CriteriaConfigPanel({
               value={newAwardName}
               onChange={(e) => setNewAwardName(e.target.value)}
               placeholder="獎項名稱（如：最具創意獎）"
-              className="col-span-12 sm:col-span-5 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="col-span-12 sm:col-span-5 px-3 py-2 bg-[#FAF7F5] border border-[#DDD3CA] rounded-xl text-xs text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-amber-500"
             />
             <select
               value={newAwardCriterionId}
               onChange={(e) => setNewAwardCriterionId(e.target.value)}
-              className="col-span-8 sm:col-span-4 px-3 py-2 bg-slate-950 border border-slate-700 rounded-xl text-xs text-white focus:outline-none focus:ring-2 focus:ring-amber-500"
+              className="col-span-8 sm:col-span-4 px-3 py-2 bg-[#FAF7F5] border border-[#DDD3CA] rounded-xl text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-amber-500"
             >
               {criteria.map((c) => (
-                <option key={c.id} value={c.id} className="bg-slate-900">
+                <option key={c.id} value={c.id} className="bg-white">
                   綁定：{c.name} ({c.weight}%)
                 </option>
               ))}

@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* Promage-inspired Warm Sand Admin Theme Tokens */
+:root {
+  --admin-canvas: #efeae6;
+  --admin-surface: #ffffff;
+  --admin-surface-muted: #faf7f5;
+  --admin-border: #e7dfd8;
+  --admin-sidebar: #0d0d0d;
+  --admin-accent: #e85d2a;
+  --admin-accent-hover: #d14d1d;
+  --admin-ink: #1a1a1a;
+  --admin-ink-muted: #6b6560;
+}
+
 #judge-qr-print-sheet {
   display: none;
 }

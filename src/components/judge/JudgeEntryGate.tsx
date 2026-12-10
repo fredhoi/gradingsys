@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { KeyRound, ShieldCheck, ArrowRight, Sparkles } from "lucide-react";
+import { KeyRound, Star, ArrowRight, Sparkles } from "lucide-react";
 import { isSupabaseConfigured } from "./judgeClient";
 
 interface JudgeEntryGateProps {
@@ -28,24 +28,24 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-4 py-8 bg-gradient-to-b from-slate-900 via-slate-900 to-indigo-950 text-white">
+    <div className="min-h-screen flex flex-col justify-center px-4 py-8 bg-gradient-to-b from-white via-[#FFFDF5] to-[#FEF3C7] text-[#111827]">
       <div className="w-full max-w-md mx-auto">
         <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-indigo-500/20 border border-indigo-400/30 mb-4">
-            <ShieldCheck className="w-8 h-8 text-amber-300" />
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#FFB300] shadow-md shadow-[#FFB300]/30 mb-4">
+            <Star className="w-7 h-7 text-[#111827] fill-[#111827]" />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#111827]">
             才藝比賽評審端
           </h1>
-          <p className="mt-2 text-sm text-slate-300">
+          <p className="mt-2 text-sm text-[#6B7280]">
             請輸入您的專屬評審代碼，或透過管理員發送的專屬連結進入評分。
           </p>
         </div>
 
-        <div className="bg-white text-slate-900 rounded-2xl shadow-xl p-6 border border-slate-200">
+        <div className="bg-white text-[#111827] rounded-2xl shadow-lg p-6 border border-[#E5E7EB]">
           {!supabaseReady && (
-            <div className="mb-4 flex items-center gap-2 rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 text-xs font-medium text-amber-900">
-              <Sparkles className="w-4 h-4 text-amber-600 shrink-0" />
+            <div className="mb-4 flex items-center gap-2 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] px-3 py-2.5 text-xs font-medium text-[#92400E]">
+              <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
               <span>
                 Demo 模式：未偵測到 Supabase 設定，評分資料將安全暫存於本機瀏覽器。
               </span>
@@ -56,12 +56,12 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
             <div>
               <label
                 htmlFor="judge-code-input"
-                className="block text-sm font-semibold text-slate-700 mb-1.5"
+                className="block text-sm font-semibold text-[#374151] mb-1.5"
               >
                 評審代碼（Access Code）
               </label>
               <div className="relative">
-                <KeyRound className="w-5 h-5 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <KeyRound className="w-5 h-5 text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2" />
                 <input
                   id="judge-code-input"
                   type="text"
@@ -73,7 +73,7 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
                   placeholder="例如：Judge-01"
                   autoComplete="off"
                   autoCapitalize="characters"
-                  className="w-full h-12 pl-11 pr-4 rounded-xl border border-slate-300 text-base font-semibold text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-600 focus:border-indigo-600"
+                  className="w-full h-12 pl-11 pr-4 rounded-xl border border-[#D1D5DB] text-base font-semibold text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#FFB300] focus:border-[#FFB300]"
                 />
               </div>
               {error && (
@@ -83,7 +83,7 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
 
             <button
               type="submit"
-              className="w-full h-12 rounded-xl bg-indigo-600 hover:bg-indigo-700 active:bg-indigo-800 text-white font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+              className="w-full h-12 rounded-xl bg-[#FFB300] hover:bg-[#FFA000] active:bg-[#F59E0B] text-[#111827] font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
             >
               <span>進入評分系統</span>
               <ArrowRight className="w-5 h-5" />
@@ -91,8 +91,8 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
           </form>
 
           {!supabaseReady && (
-            <div className="mt-5 pt-4 border-t border-slate-100">
-              <p className="text-xs font-medium text-slate-500 mb-2">
+            <div className="mt-5 pt-4 border-t border-[#F3F4F6]">
+              <p className="text-xs font-medium text-[#6B7280] mb-2">
                 快速體驗評審身分：
               </p>
               <div className="flex flex-wrap gap-2">
@@ -101,7 +101,7 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
                     key={preset}
                     type="button"
                     onClick={() => onEnter(preset)}
-                    className="px-3 py-1.5 rounded-lg bg-slate-100 hover:bg-indigo-50 hover:text-indigo-700 text-xs font-semibold text-slate-700 border border-slate-200 transition-colors cursor-pointer"
+                    className="px-3.5 py-1.5 rounded-full bg-[#F3F4F6] hover:bg-[#FEF3C7] hover:text-[#92400E] text-xs font-semibold text-[#374151] border border-[#E5E7EB] transition-colors cursor-pointer"
                   >
                     {preset}
                   </button>

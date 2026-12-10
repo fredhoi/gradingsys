@@ -13,6 +13,7 @@ import {
   WifiOff,
   Database,
   RotateCcw,
+  Menu,
 } from "lucide-react";
 import type { CompetitionGroupRow, GroupStatus } from "@/types/database";
 import type { AdminSession, RealtimeStatus } from "./supabaseAdminClient";
@@ -32,6 +33,7 @@ interface GroupSwitcherBarProps {
   onActivateGroup: () => void;
   onRevertToDraft: () => Promise<void>;
   onLogout: () => void;
+  onOpenMobileMenu?: () => void;
 }
 
 const STATUS_META: Record<
@@ -39,18 +41,18 @@ const STATUS_META: Record<
   { label: string; badgeClass: string; icon: React.ReactNode }
 > = {
   draft: {
-    label: "準備中 (Draft)",
-    badgeClass: "bg-amber-500/15 text-amber-300 border-amber-500/30",
+    label: "準備中",
+    badgeClass: "bg-amber-100 text-amber-800 border-amber-200",
     icon: <Clock className="w-3.5 h-3.5" />,
   },
   active: {
-    label: "開放評分中 (Active)",
-    badgeClass: "bg-emerald-500/15 text-emerald-300 border-emerald-500/30",
+    label: "開放評分中",
+    badgeClass: "bg-orange-100 text-orange-700 border-orange-200",
     icon: <PlayCircle className="w-3.5 h-3.5" />,
   },
   settled: {
-    label: "已結算鎖定 (Settled)",
-    badgeClass: "bg-indigo-500/15 text-indigo-300 border-indigo-500/30",
+    label: "已結算鎖定",
+    badgeClass: "bg-emerald-100 text-emerald-700 border-emerald-200",
     icon: <Lock className="w-3.5 h-3.5" />,
   },
 };
@@ -69,6 +71,7 @@ export function GroupSwitcherBar({
   onActivateGroup,
   onRevertToDraft,
   onLogout,
+  onOpenMobileMenu,
 }: GroupSwitcherBarProps) {
   const statusMeta = selectedGroup ? STATUS_META[selectedGroup.status] : null;
   const [confirmRevertOpen, setConfirmRevertOpen] = useState(false);
@@ -76,37 +79,44 @@ export function GroupSwitcherBar({
   const [revertError, setRevertError] = useState<string | null>(null);
 
   return (
-    <header className="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-40 backdrop-blur">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 py-3.5 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+    <header className="bg-[#EFEAE6]/95 border-b border-[#E2D9D0] sticky top-0 z-30 backdrop-blur">
+      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col gap-3 xl:flex-row xl:items-center xl:justify-between">
         <div className="flex items-center justify-between gap-3">
           <div className="flex items-center gap-3">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 flex items-center justify-center text-white font-bold text-sm shadow">
-              GS
-            </div>
+            {onOpenMobileMenu && (
+              <button
+                type="button"
+                onClick={onOpenMobileMenu}
+                aria-label="開啟導覽選單"
+                className="lg:hidden p-2 rounded-full bg-white border border-[#E7DFD8] text-[#1A1A1A] hover:bg-[#FAF7F5] shadow-xs cursor-pointer"
+              >
+                <Menu className="w-5 h-5" />
+              </button>
+            )}
             <div>
-              <h1 className="text-base sm:text-lg font-bold text-white leading-tight">
-                多組別才藝比賽實時評分系統
+              <h1 className="text-xl sm:text-2xl font-bold text-[#1A1A1A] tracking-tight leading-tight">
+                比賽管理儀表板
               </h1>
-              <div className="flex items-center gap-2 text-xs text-slate-400 mt-0.5">
-                <span>管理員：{session.email}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-[#6B6560] mt-0.5">
+                <span className="font-medium text-[#1A1A1A]">{session.email}</span>
                 <span>•</span>
                 {realtimeStatus === "connected" && (
-                  <span className="inline-flex items-center gap-1 text-emerald-400">
+                  <span className="inline-flex items-center gap-1 text-emerald-700 font-medium">
                     <Wifi className="w-3 h-3" /> Supabase 即時連線中
                   </span>
                 )}
                 {realtimeStatus === "connecting" && (
-                  <span className="inline-flex items-center gap-1 text-amber-400">
+                  <span className="inline-flex items-center gap-1 text-amber-700 font-medium">
                     <Wifi className="w-3 h-3 animate-pulse" /> 即時連線建立中...
                   </span>
                 )}
                 {realtimeStatus === "disconnected" && (
-                  <span className="inline-flex items-center gap-1 text-rose-400">
+                  <span className="inline-flex items-center gap-1 text-rose-600 font-medium">
                     <WifiOff className="w-3 h-3" /> 即時連線中斷（可手動重新整理）
                   </span>
                 )}
                 {realtimeStatus === "demo" && (
-                  <span className="inline-flex items-center gap-1 text-sky-400">
+                  <span className="inline-flex items-center gap-1 text-sky-700 font-medium">
                     <Database className="w-3 h-3" /> 本機即時演示模式
                   </span>
                 )}
@@ -117,7 +127,7 @@ export function GroupSwitcherBar({
           <button
             type="button"
             onClick={onLogout}
-            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition"
+            className="lg:hidden inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-white border border-[#E7DFD8] hover:bg-[#FAF7F5] text-[#1A1A1A] text-xs font-medium transition cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
             登出
@@ -125,26 +135,26 @@ export function GroupSwitcherBar({
         </div>
 
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* 組別切換器 */}
-          <div className="flex items-center gap-2 bg-slate-950 border border-slate-700 rounded-xl px-3 py-1.5">
-            <Layers className="w-4 h-4 text-indigo-400 shrink-0" />
-            <label htmlFor="group-switcher" className="text-xs text-slate-400 shrink-0">
-              組別切換：
+          {/* 組別切換器（Promage 白色膠囊風格） */}
+          <div className="flex items-center gap-2 bg-white border border-[#E7DFD8] rounded-full px-3.5 py-1.5 shadow-xs">
+            <Layers className="w-4 h-4 text-[#E85D2A] shrink-0" />
+            <label htmlFor="group-switcher" className="text-xs text-[#6B6560] shrink-0">
+              組別：
             </label>
             <select
               id="group-switcher"
               value={selectedGroupId ?? ""}
               onChange={(e) => onSelectGroup(e.target.value)}
-              className="bg-transparent text-sm font-semibold text-white focus:outline-none pr-2 max-w-[220px] sm:max-w-[280px]"
+              className="bg-transparent text-sm font-semibold text-[#1A1A1A] focus:outline-none pr-2 max-w-[200px] sm:max-w-[260px] cursor-pointer"
             >
               {groups.length === 0 ? (
-                <option value="" className="bg-slate-900">
+                <option value="" className="bg-white text-[#1A1A1A]">
                   尚無比賽組別
                 </option>
               ) : (
                 groups.map((g, idx) => (
-                  <option key={g.id} value={g.id} className="bg-slate-900 text-white">
-                    第 {idx + 1} 組 · {g.group_name} ({STATUS_META[g.status].label.split(" ")[0]})
+                  <option key={g.id} value={g.id} className="bg-white text-[#1A1A1A]">
+                    第 {idx + 1} 組 · {g.group_name} ({STATUS_META[g.status].label})
                   </option>
                 ))
               )}
@@ -153,7 +163,7 @@ export function GroupSwitcherBar({
 
           {statusMeta && (
             <span
-              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold ${statusMeta.badgeClass}`}
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full border text-xs font-semibold ${statusMeta.badgeClass}`}
             >
               {statusMeta.icon}
               {statusMeta.label}
@@ -165,7 +175,7 @@ export function GroupSwitcherBar({
               type="button"
               disabled={statusUpdating}
               onClick={onActivateGroup}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold transition shadow"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-emerald-600 hover:bg-emerald-700 disabled:opacity-50 text-white text-xs font-semibold transition shadow-xs cursor-pointer"
             >
               <CheckCircle2 className="w-4 h-4" />
               {statusUpdating ? "切換中..." : "開放此組別評分"}
@@ -180,7 +190,7 @@ export function GroupSwitcherBar({
                 setRevertError(null);
                 setConfirmRevertOpen(true);
               }}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-amber-600/20 hover:bg-amber-600/35 border border-amber-500/50 disabled:opacity-50 text-amber-200 text-xs font-semibold transition"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-amber-100 hover:bg-amber-200 border border-amber-300 disabled:opacity-50 text-amber-900 text-xs font-semibold transition cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
               取消開放評分（退回準備中）
@@ -190,19 +200,10 @@ export function GroupSwitcherBar({
           <button
             type="button"
             onClick={onOpenCsvImport}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow"
+            className="lg:hidden inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#E85D2A] hover:bg-[#D14D1D] text-white text-xs font-semibold transition shadow-xs cursor-pointer"
           >
             <FolderPlus className="w-4 h-4" />
             匯入新組別 (CSV)
-          </button>
-
-          <button
-            type="button"
-            onClick={onLogout}
-            className="hidden lg:inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-medium transition"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            登出
           </button>
         </div>
       </div>
@@ -219,11 +220,11 @@ export function GroupSwitcherBar({
             submittedScoreCount > 0 ? (
               <>
                 組別{" "}
-                <strong className="text-white">
+                <strong className="text-[#1A1A1A]">
                   「{selectedGroup.group_name}」
                 </strong>{" "}
                 目前已有{" "}
-                <strong className="text-amber-300">
+                <strong className="text-amber-700">
                   {submittedJudgeCount} 位評審
                 </strong>
                 送出評分（共 {submittedScoreCount} 筆）！
@@ -231,7 +232,7 @@ export function GroupSwitcherBar({
             ) : (
               <>
                 確定要取消組別{" "}
-                <strong className="text-white">
+                <strong className="text-[#1A1A1A]">
                   「{selectedGroup.group_name}」
                 </strong>{" "}
                 的開放評分狀態並退回「準備中」嗎？

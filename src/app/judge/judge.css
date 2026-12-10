@@ -1,13 +1,17 @@
 @import "tailwindcss";
 
-/* Touch-friendly range slider styling for mobile/tablet judges */
+/* Touch-friendly range slider styling (Ratings & Reviews Amber-Gold accent) */
 .judge-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 10px;
   border-radius: 9999px;
-  background: #e2e8f0;
+  background: #e5e7eb;
   outline: none;
+}
+
+.judge-dark .judge-slider {
+  background: #333333;
 }
 
 .judge-slider::-webkit-slider-thumb {
@@ -16,9 +20,9 @@
   width: 28px;
   height: 28px;
   border-radius: 9999px;
-  background: #4f46e5;
+  background: #ffb300;
   border: 3px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.28);
   cursor: pointer;
 }
 
@@ -26,18 +30,18 @@
   width: 28px;
   height: 28px;
   border-radius: 9999px;
-  background: #4f46e5;
+  background: #ffb300;
   border: 3px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.25);
+  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.28);
   cursor: pointer;
 }
 
 .judge-slider:disabled::-webkit-slider-thumb {
-  background: #94a3b8;
+  background: #9ca3af;
   cursor: not-allowed;
 }
 
 .judge-slider:disabled::-moz-range-thumb {
-  background: #94a3b8;
+  background: #9ca3af;
   cursor: not-allowed;
 }

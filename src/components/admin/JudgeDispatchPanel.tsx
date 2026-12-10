@@ -198,21 +198,21 @@ export function JudgeDispatchPanel({
 
   return (
     <>
-      <section className="bg-slate-900 border border-slate-800 rounded-2xl p-5 space-y-4">
+      <section className="bg-white border border-[#E7DFD8] rounded-2xl p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2.5">
             <Users className="w-5 h-5 text-sky-400" />
             <div>
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base font-bold text-white">
+                <h2 className="text-base font-bold text-[#1A1A1A]">
                   評審席次派發與匿名連結（Judge-01 ~ Judge-N）
                 </h2>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[11px] font-bold">
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/15 border border-sky-400/40 text-sky-700 text-[11px] font-bold">
                   <Globe className="w-3 h-3" />
                   全場共用 · 套用至所有組別
                 </span>
               </div>
-              <p className="text-xs text-slate-400 mt-0.5">
+              <p className="text-xs text-[#6B6560] mt-0.5">
                 設定一次評審人數 N 即同步至所有組別（新建組別自動繼承），每位評審整場只需掃描一次專屬連結
               </p>
             </div>
@@ -223,7 +223,7 @@ export function JudgeDispatchPanel({
               <button
                 type="button"
                 onClick={handleCopyAll}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] text-[#2D2926] text-xs font-semibold transition"
               >
                 {copiedAll ? (
                   <>
@@ -241,7 +241,7 @@ export function JudgeDispatchPanel({
               <button
                 type="button"
                 onClick={handlePrintAllCards}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-semibold transition shadow"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#E85D2A] hover:bg-[#D14D1D] text-white text-xs font-semibold transition shadow"
               >
                 <Printer className="w-3.5 h-3.5" />
                 列印所有評審 QR Code 桌卡
@@ -252,7 +252,7 @@ export function JudgeDispatchPanel({
 
         <form onSubmit={handleDispatch} className="flex flex-wrap items-end gap-3">
           <div>
-            <label className="block text-xs font-semibold text-slate-300 mb-1">
+            <label className="block text-xs font-semibold text-[#4A4540] mb-1">
               全場評審人數 N（1 ~ 50）
             </label>
             <div className="inline-flex items-center gap-1">
@@ -260,7 +260,7 @@ export function JudgeDispatchPanel({
                 type="button"
                 disabled={dispatching || judgeCount <= 1}
                 onClick={() => setJudgeCount((c) => Math.max(1, c - 1))}
-                className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:bg-slate-800 disabled:opacity-40 text-slate-200 transition"
+                className="p-2.5 rounded-xl bg-[#FAF7F5] border border-[#DDD3CA] hover:bg-[#EFEAE6] disabled:opacity-40 text-[#2D2926] transition"
                 title="減少一位評審"
               >
                 <Minus className="w-4 h-4" />
@@ -272,13 +272,13 @@ export function JudgeDispatchPanel({
                 disabled={dispatching}
                 value={judgeCount}
                 onChange={(e) => setJudgeCount(Number(e.target.value))}
-                className="w-20 px-3 py-2 bg-slate-950 border border-slate-700 disabled:opacity-60 rounded-xl text-sm text-center text-white font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
+                className="w-20 px-3 py-2 bg-[#FAF7F5] border border-[#DDD3CA] disabled:opacity-60 rounded-xl text-sm text-center text-[#1A1A1A] font-mono focus:outline-none focus:ring-2 focus:ring-sky-500"
               />
               <button
                 type="button"
                 disabled={dispatching || judgeCount >= 50}
                 onClick={() => setJudgeCount((c) => Math.min(50, c + 1))}
-                className="p-2.5 rounded-xl bg-slate-950 border border-slate-700 hover:bg-slate-800 disabled:opacity-40 text-slate-200 transition"
+                className="p-2.5 rounded-xl bg-[#FAF7F5] border border-[#DDD3CA] hover:bg-[#EFEAE6] disabled:opacity-40 text-[#2D2926] transition"
                 title="增加一位評審"
               >
                 <Plus className="w-4 h-4" />
@@ -299,8 +299,8 @@ export function JudgeDispatchPanel({
                 : "套用全場評審席次"}
           </button>
 
-          <span className="text-xs text-slate-400 py-2">
-            目前全場設定：<strong className="font-mono text-white">{globalJudgeCount}</strong> 位評審
+          <span className="text-xs text-[#6B6560] py-2">
+            目前全場設定：<strong className="font-mono text-[#1A1A1A]">{globalJudgeCount}</strong> 位評審
           </span>
         </form>
 
@@ -313,20 +313,20 @@ export function JudgeDispatchPanel({
             return (
               <div
                 key={judgeCode}
-                className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-slate-950 border border-slate-800"
+                className="flex items-start justify-between gap-3 p-3.5 rounded-xl bg-[#FAF7F5] border border-[#E7DFD8]"
               >
                 <div className="min-w-0 flex-1 space-y-2.5">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm font-bold text-white">
+                    <span className="font-mono text-sm font-bold text-[#1A1A1A]">
                       {judgeCode}
                     </span>
-                    <span className="px-2 py-0.5 rounded-md border bg-emerald-500/15 text-emerald-300 border-emerald-500/30 text-[10px] font-semibold">
+                    <span className="px-2 py-0.5 rounded-md border bg-emerald-500/15 text-emerald-700 border-emerald-500/30 text-[10px] font-semibold">
                       全場通用
                     </span>
                   </div>
 
-                  <div className="flex items-center gap-1 text-[11px] text-slate-400 break-all">
-                    <Link2 className="w-3 h-3 shrink-0 text-slate-500" />
+                  <div className="flex items-center gap-1 text-[11px] text-[#6B6560] break-all">
+                    <Link2 className="w-3 h-3 shrink-0 text-[#8C847D]" />
                     <span className="line-clamp-2">{url}</span>
                   </div>
 
@@ -334,7 +334,7 @@ export function JudgeDispatchPanel({
                     <button
                       type="button"
                       onClick={() => handleCopyOne(judgeCode)}
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EFEAE6] hover:bg-[#E7DFD8] text-[#2D2926] text-[11px] font-medium transition"
                       title="複製評審專屬連結"
                     >
                       {copiedCode === judgeCode ? (
@@ -353,7 +353,7 @@ export function JudgeDispatchPanel({
                       href={url}
                       target="_blank"
                       rel="noreferrer"
-                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-[11px] font-medium transition"
+                      className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EFEAE6] hover:bg-[#E7DFD8] text-[#2D2926] text-[11px] font-medium transition"
                       title="在新分頁開啟評審端"
                     >
                       <ExternalLink className="w-3 h-3" />
@@ -385,7 +385,7 @@ export function JudgeDispatchPanel({
                     type="button"
                     disabled={!mounted || !origin}
                     onClick={() => handleDownloadPng(judgeCode)}
-                    className="inline-flex items-center justify-center gap-1 w-full px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 disabled:opacity-50 text-slate-200 text-[11px] font-semibold transition"
+                    className="inline-flex items-center justify-center gap-1 w-full px-2 py-1 rounded-lg bg-[#EFEAE6] hover:bg-[#E7DFD8] disabled:opacity-50 text-[#2D2926] text-[11px] font-semibold transition"
                   >
                     <Download className="w-3 h-3" />
                     下載 PNG
@@ -400,9 +400,9 @@ export function JudgeDispatchPanel({
       {/* 二次確認警告視窗：列出全場所有受影響組別與評分紀錄 */}
       {pendingConfirm && (
         <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-slate-900 border border-rose-500/40 rounded-2xl shadow-2xl overflow-hidden">
+          <div className="w-full max-w-lg bg-white border border-rose-500/40 rounded-2xl shadow-2xl overflow-hidden">
             <div className="px-5 py-4 bg-rose-950/50 border-b border-rose-500/30 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-rose-200 font-bold text-sm">
+              <div className="flex items-center gap-2 text-rose-800 font-bold text-sm">
                 <AlertTriangle className="w-5 h-5 text-rose-400" />
                 <span>確認縮減全場評審席次並清除評分</span>
               </div>
@@ -410,16 +410,16 @@ export function JudgeDispatchPanel({
                 type="button"
                 disabled={dispatching}
                 onClick={() => setPendingConfirm(null)}
-                className="p-1 rounded-lg text-slate-400 hover:text-white hover:bg-slate-800"
+                className="p-1 rounded-lg text-[#6B6560] hover:text-[#1A1A1A] hover:bg-[#EFEAE6]"
               >
                 <X className="w-4 h-4" />
               </button>
             </div>
 
-            <div className="p-5 space-y-3 text-xs text-slate-200 leading-relaxed max-h-[65vh] overflow-y-auto">
+            <div className="p-5 space-y-3 text-xs text-[#2D2926] leading-relaxed max-h-[65vh] overflow-y-auto">
               <p>
                 您正準備將全場評審人數調降為{" "}
-                <strong className="font-mono text-white">
+                <strong className="font-mono text-[#1A1A1A]">
                   {pendingConfirm.targetCount}
                 </strong>{" "}
                 位，以下比賽組別中欲移除的評審席次已有正式評分紀錄：
@@ -429,9 +429,9 @@ export function JudgeDispatchPanel({
                 {pendingConfirm.affectedGroups.map((ag) => (
                   <div
                     key={ag.groupId}
-                    className="bg-slate-950 border border-slate-800 rounded-xl p-3 space-y-1.5"
+                    className="bg-[#FAF7F5] border border-[#E7DFD8] rounded-xl p-3 space-y-1.5"
                   >
-                    <div className="font-bold text-white text-xs">
+                    <div className="font-bold text-[#1A1A1A] text-xs">
                       組別：{ag.groupName}
                     </div>
                     <ul className="space-y-1">
@@ -440,10 +440,10 @@ export function JudgeDispatchPanel({
                           key={`${ag.groupId}-${sj.code}`}
                           className="flex items-center justify-between"
                         >
-                          <span className="font-mono font-bold text-rose-300">
+                          <span className="font-mono font-bold text-rose-700">
                             {sj.code}
                           </span>
-                          <span className="text-slate-400">
+                          <span className="text-[#6B6560]">
                             已有 {sj.count} 筆正式評分紀錄
                           </span>
                         </li>
@@ -453,17 +453,17 @@ export function JudgeDispatchPanel({
                 ))}
               </div>
 
-              <p className="text-rose-300 font-semibold">
+              <p className="text-rose-700 font-semibold">
                 確定要同步縮減全場評審人數並一併清除以上受影響組別的相關評分與進度紀錄嗎？此操作無法復原。
               </p>
             </div>
 
-            <div className="px-5 py-3.5 bg-slate-950 border-t border-slate-800 flex items-center justify-end gap-2.5">
+            <div className="px-5 py-3.5 bg-[#FAF7F5] border-t border-[#E7DFD8] flex items-center justify-end gap-2.5">
               <button
                 type="button"
                 disabled={dispatching}
                 onClick={() => setPendingConfirm(null)}
-                className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-semibold transition"
+                className="px-4 py-2 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] text-[#2D2926] text-xs font-semibold transition"
               >
                 取消保留
               </button>
