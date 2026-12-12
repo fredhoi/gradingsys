@@ -262,7 +262,7 @@ export function GroupRecordsPanel({
               </span>
             </div>
             <p className="text-xs text-[#6B6560]">
-              總覽所有比賽組別進度、切換操作組別、編輯名稱、解除結算、清空測試評分或刪除組別
+              切換組別、拖曳調整順序、狀態管理與紀錄重設
             </p>
           </div>
         </div>

@@ -91,7 +91,10 @@ export function AdminDashboard() {
   const [showCsvModal, setShowCsvModal] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeNavSection, setActiveNavSection] = useState<string>("section-groups");
+  const [activeTab, setActiveTab] = useState<"monitoring" | "bonuses" | "setup">(
+    "monitoring"
+  );
+  const lastAutoTabGroupRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     setSession(loadAdminSession());
@@ -543,6 +546,18 @@ export function AdminDashboard() {
   const selectedGroup =
     groups.find((g) => g.id === selectedGroupId) ?? bundle?.group ?? null;
 
+  useEffect(() => {
+    if (groups.length === 0) {
+      setActiveTab("setup");
+      lastAutoTabGroupRef.current = null;
+      return;
+    }
+    if (selectedGroup && lastAutoTabGroupRef.current !== selectedGroup.id) {
+      lastAutoTabGroupRef.current = selectedGroup.id;
+      setActiveTab(selectedGroup.status === "draft" ? "setup" : "monitoring");
+    }
+  }, [groups.length, selectedGroup]);
+
   const selectedSummary =
     groupSummaries.find((s) => s.group.id === selectedGroupId) ?? null;
   const selectedSubmittedScoreCount =
@@ -568,48 +583,35 @@ export function AdminDashboard() {
       ? Math.min(100, Math.round((selectedSubmittedScoreCount / totalExpectedCells) * 100))
       : 0;
 
-  const navItems = [
+  const navItems: Array<{
+    id: "monitoring" | "bonuses" | "setup";
+    label: string;
+    icon: typeof Activity;
+    disabled: boolean;
+  }> = [
     {
-      id: "section-groups",
-      label: "組別紀錄總覽",
-      icon: LayoutDashboard,
-      disabled: false,
+      id: "monitoring",
+      label: "即時監控與結算",
+      icon: Activity,
+      disabled: !bundle && groups.length > 0,
     },
     {
-      id: "section-judges",
-      label: "全場評審派發",
-      icon: Users,
-      disabled: false,
-    },
-    {
-      id: "section-criteria",
-      label: "評分標準與獎項",
-      icon: ListChecks,
-      disabled: !bundle,
-    },
-    {
-      id: "section-bonuses",
-      label: "行政加減分管理",
+      id: "bonuses",
+      label: "行政加減分",
       icon: Award,
       disabled: !bundle,
     },
     {
-      id: "section-monitoring",
-      label: "即時監控與結算",
-      icon: Activity,
-      disabled: !bundle,
+      id: "setup",
+      label: "組別與賽制設定",
+      icon: LayoutDashboard,
+      disabled: false,
     },
   ];
 
-  const handleNavClick = (id: string) => {
-    setActiveNavSection(id);
+  const handleNavClick = (tabId: "monitoring" | "bonuses" | "setup") => {
+    setActiveTab(tabId);
     setMobileMenuOpen(false);
-    if (typeof document !== "undefined") {
-      const target = document.getElementById(id);
-      if (target) {
-        target.scrollIntoView({ behavior: "smooth", block: "start" });
-      }
-    }
   };
 
   const renderSidebarContent = (isMobile = false) => {
@@ -681,7 +683,7 @@ export function AdminDashboard() {
           <nav className="space-y-1.5" aria-label="管理端功能導覽">
             {navItems.map((item) => {
               const Icon = item.icon;
-              const isActive = activeNavSection === item.id;
+              const isActive = activeTab === item.id;
               return (
                 <button
                   key={item.id}
@@ -772,131 +774,170 @@ export function AdminDashboard() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-6">
+        <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
           {globalError && (
-            <div className="flex items-start gap-2.5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs">
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"
+            >
               <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
               <span>{globalError}</span>
             </div>
           )}
 
-          {/* Promage Overview 4-Column Pastel KPI Row */}
-          <section aria-label="比賽總覽指標" className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-            <div className="bg-white border border-[#E7DFD8] rounded-2xl p-4 shadow-xs flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xs font-medium text-[#6B6560]">比賽組別總數</div>
-                <div className="text-2xl font-bold text-[#1A1A1A] mt-1">
-                  {groups.length} <span className="text-xs font-medium text-[#6B6560]">組</span>
+          {/* 精簡單列 KPI 摘要膠囊條 + 工作區三頁籤切換 */}
+          <div className="flex flex-col gap-3">
+            <section
+              aria-label="比賽總覽指標"
+              className="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+            >
+              <div className="bg-white border border-[#E7DFD8] rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-[#6B6560]">比賽組別</div>
+                  <div className="text-lg font-bold text-[#1A1A1A] tabular-nums leading-tight">
+                    {groups.length}{" "}
+                    <span className="text-[11px] font-medium text-[#6B6560]">
+                      組（開放 {activeGroupsCount} · 結算 {settledGroupsCount}）
+                    </span>
+                  </div>
                 </div>
-                <div className="text-[11px] text-[#6B6560] mt-1.5">
-                  開放中 {activeGroupsCount} 組 · 已結算 {settledGroupsCount} 組
+                <div className="w-8 h-8 rounded-full bg-[#EDE9FE] text-[#7C3AED] flex items-center justify-center shrink-0">
+                  <LayoutDashboard className="w-4 h-4" />
                 </div>
               </div>
-              <div className="w-10 h-10 rounded-full bg-[#EDE9FE] text-[#7C3AED] flex items-center justify-center shrink-0">
-                <LayoutDashboard className="w-5 h-5" />
-              </div>
-            </div>
 
-            <div className="bg-white border border-[#E7DFD8] rounded-2xl p-4 shadow-xs flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xs font-medium text-[#6B6560]">當前組別隊伍</div>
-                <div className="text-2xl font-bold text-[#1A1A1A] mt-1">
-                  {currentParticipantsCount}{" "}
-                  <span className="text-xs font-medium text-[#6B6560]">隊</span>
+              <div className="bg-white border border-[#E7DFD8] rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-[#6B6560]">本組隊伍</div>
+                  <div className="text-lg font-bold text-[#1A1A1A] tabular-nums leading-tight truncate">
+                    {currentParticipantsCount}{" "}
+                    <span className="text-[11px] font-medium text-[#6B6560]">
+                      隊 · {selectedGroup ? selectedGroup.group_name : "未選取"}
+                    </span>
+                  </div>
                 </div>
-                <div className="text-[11px] text-[#6B6560] mt-1.5 truncate max-w-[160px]">
-                  {selectedGroup ? selectedGroup.group_name : "尚未選取組別"}
+                <div className="w-8 h-8 rounded-full bg-[#FFEDD5] text-[#E85D2A] flex items-center justify-center shrink-0">
+                  <Award className="w-4 h-4" />
                 </div>
               </div>
-              <div className="w-10 h-10 rounded-full bg-[#FFEDD5] text-[#E85D2A] flex items-center justify-center shrink-0">
-                <Award className="w-5 h-5" />
-              </div>
-            </div>
 
-            <div className="bg-white border border-[#E7DFD8] rounded-2xl p-4 shadow-xs flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xs font-medium text-[#6B6560]">全場評審席次</div>
-                <div className="text-2xl font-bold text-[#1A1A1A] mt-1">
-                  {globalJudgeCount}{" "}
-                  <span className="text-xs font-medium text-[#6B6560]">位</span>
+              <div className="bg-white border border-[#E7DFD8] rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="text-[11px] font-medium text-[#6B6560]">全場評審</div>
+                  <div className="text-lg font-bold text-[#1A1A1A] tabular-nums leading-tight">
+                    {currentCompletedJudgesCount} / {globalJudgeCount}{" "}
+                    <span className="text-[11px] font-medium text-[#6B6560]">位完成</span>
+                  </div>
                 </div>
-                <div className="text-[11px] text-[#6B6560] mt-1.5">
-                  本組已完成 {currentCompletedJudgesCount} / {globalJudgeCount} 位
+                <div className="w-8 h-8 rounded-full bg-[#DBEAFE] text-[#2563EB] flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" />
                 </div>
               </div>
-              <div className="w-10 h-10 rounded-full bg-[#DBEAFE] text-[#2563EB] flex items-center justify-center shrink-0">
-                <Users className="w-5 h-5" />
-              </div>
-            </div>
 
-            <div className="bg-white border border-[#E7DFD8] rounded-2xl p-4 shadow-xs flex items-start justify-between gap-3">
-              <div>
-                <div className="text-xs font-medium text-[#6B6560]">本組評分進度</div>
-                <div className="text-2xl font-bold text-[#1A1A1A] mt-1">
-                  {currentProgressPct}%
+              <div className="bg-white border border-[#E7DFD8] rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between text-[11px] font-medium text-[#6B6560]">
+                    <span>評分進度</span>
+                    <span className="font-mono font-bold text-[#1A1A1A] tabular-nums">
+                      {selectedSubmittedScoreCount}/{totalExpectedCells} ({currentProgressPct}%)
+                    </span>
+                  </div>
+                  <div className="mt-1.5 w-full h-1.5 rounded-full bg-[#EFEAE6] overflow-hidden">
+                    <div
+                      className="h-full bg-[#E85D2A] rounded-full transition-all duration-300"
+                      style={{ width: `${currentProgressPct}%` }}
+                    />
+                  </div>
                 </div>
-                <div className="text-[11px] text-[#6B6560] mt-1.5">
-                  已鎖定 {selectedSubmittedScoreCount} / {totalExpectedCells} 筆
+                <div className="w-8 h-8 rounded-full bg-[#FEF9C3] text-[#CA8A04] flex items-center justify-center shrink-0">
+                  <Activity className="w-4 h-4" />
                 </div>
               </div>
-              <div className="w-10 h-10 rounded-full bg-[#FEF9C3] text-[#CA8A04] flex items-center justify-center shrink-0">
-                <Activity className="w-5 h-5" />
-              </div>
-            </div>
-          </section>
+            </section>
 
-          <div id="section-groups" className="scroll-mt-24">
-            <GroupRecordsPanel
-              summaries={groupSummaries}
-              selectedGroupId={selectedGroupId}
-              loading={loadingSummaries}
-              onRefresh={() => loadGroupsAndSelect(session, selectedGroupId ?? undefined)}
-              onSelectGroup={setSelectedGroupId}
-              onReorderGroups={handleReorderGroups}
-              onActivateGroup={(gid) => handleActivateGroup(gid)}
-              onRevertToDraft={(gid) => handleRevertToDraft(gid)}
-              onDeleteGroup={handleDeleteGroup}
-              onResetGroupScores={handleResetGroupScores}
-              onRenameGroup={handleRenameGroup}
-              onUnlockSettlement={handleUnlockSettlement}
-            />
+            {/* 三頁籤工作區切換器（1 次點擊直達，免去長距離垂直捲動） */}
+            <div
+              role="tablist"
+              aria-label="管理工作區分頁"
+              className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-white border border-[#E7DFD8] shadow-xs w-fit"
+            >
+              {navItems.map((tab) => {
+                const Icon = tab.icon;
+                const isSelected = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={isSelected}
+                    disabled={tab.disabled}
+                    onClick={() => setActiveTab(tab.id)}
+                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                      isSelected
+                        ? "bg-[#0D0D0D] text-white shadow-xs"
+                        : "text-[#6B6560] hover:text-[#1A1A1A] hover:bg-[#FAF7F5]"
+                    }`}
+                  >
+                    <Icon
+                      className={`w-4 h-4 ${
+                        isSelected ? "text-[#E85D2A]" : "text-[#8C847D]"
+                      }`}
+                    />
+                    <span>{tab.label}</span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <div id="section-judges" className="scroll-mt-24">
-            <JudgeDispatchPanel
-              globalJudgeCount={globalJudgeCount}
-              onPreviewReduction={(targetCount) =>
-                previewGlobalJudgeReduction(session, targetCount)
-              }
-              onDispatchGlobalJudges={handleDispatchGlobalJudges}
-            />
-          </div>
+          {/* 分頁內容區 */}
+          {activeTab === "setup" && (
+            <div className="space-y-4">
+              <GroupRecordsPanel
+                summaries={groupSummaries}
+                selectedGroupId={selectedGroupId}
+                loading={loadingSummaries}
+                onRefresh={() => loadGroupsAndSelect(session, selectedGroupId ?? undefined)}
+                onSelectGroup={setSelectedGroupId}
+                onReorderGroups={handleReorderGroups}
+                onActivateGroup={(gid) => handleActivateGroup(gid)}
+                onRevertToDraft={(gid) => handleRevertToDraft(gid)}
+                onDeleteGroup={handleDeleteGroup}
+                onResetGroupScores={handleResetGroupScores}
+                onRenameGroup={handleRenameGroup}
+                onUnlockSettlement={handleUnlockSettlement}
+              />
 
-          {groups.length === 0 ? (
-            <div className="bg-white border border-[#E7DFD8] rounded-2xl p-12 text-center space-y-4 shadow-xs">
-              <FolderOpen className="w-12 h-12 text-[#A89F96] mx-auto" />
-              <div className="space-y-1">
-                <h2 className="text-lg font-bold text-[#1A1A1A]">尚未建立任何比賽組別</h2>
-                <p className="text-xs text-[#6B6560]">
-                  請點擊左側「匯入新組別 (CSV)」上傳參賽者名單，建立第一個獨立比賽組別。
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setShowCsvModal(true)}
-                className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#E85D2A] hover:bg-[#D14D1D] text-white text-xs font-semibold transition cursor-pointer shadow-sm"
-              >
-                <Plus className="w-4 h-4" />
-                匯入新組別 (CSV)
-              </button>
-            </div>
-          ) : loadingBundle && !bundle ? (
-            <div className="bg-white border border-[#E7DFD8] rounded-2xl p-12 text-center text-sm text-[#6B6560] shadow-xs">
-              載入組別資料中...
-            </div>
-          ) : bundle ? (
-            <>
-              <div id="section-criteria" className="scroll-mt-24">
+              <JudgeDispatchPanel
+                globalJudgeCount={globalJudgeCount}
+                onPreviewReduction={(targetCount) =>
+                  previewGlobalJudgeReduction(session, targetCount)
+                }
+                onDispatchGlobalJudges={handleDispatchGlobalJudges}
+              />
+
+              {groups.length === 0 ? (
+                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 text-center space-y-3 shadow-xs">
+                  <div className="flex items-center justify-center gap-2 text-base font-bold text-[#1A1A1A]">
+                    <FolderOpen className="w-5 h-5 text-[#E85D2A]" />
+                    <span>尚未建立任何比賽組別</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCsvModal(true)}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#E85D2A] hover:bg-[#D14D1D] text-white text-xs font-semibold transition cursor-pointer shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" />
+                    匯入新組別 (CSV)
+                  </button>
+                </div>
+              ) : loadingBundle && !bundle ? (
+                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 space-y-3 animate-pulse">
+                  <div className="h-5 w-44 rounded bg-[#EFEAE6]" />
+                  <div className="h-10 w-full rounded-xl bg-[#FAF7F5]" />
+                  <div className="h-10 w-full rounded-xl bg-[#FAF7F5]" />
+                </div>
+              ) : bundle ? (
                 <CriteriaConfigPanel
                   groupId={bundle.group.id}
                   groupStatus={bundle.group.status}
@@ -906,9 +947,19 @@ export function AdminDashboard() {
                   onAddSpecialAward={handleAddSpecialAward}
                   onRemoveSpecialAward={handleRemoveSpecialAward}
                 />
-              </div>
+              ) : null}
+            </div>
+          )}
 
-              <div id="section-bonuses" className="scroll-mt-24">
+          {activeTab === "bonuses" && (
+            <div>
+              {loadingBundle && !bundle ? (
+                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 space-y-3 animate-pulse">
+                  <div className="h-5 w-48 rounded bg-[#EFEAE6]" />
+                  <div className="h-14 w-full rounded-xl bg-[#FAF7F5]" />
+                  <div className="h-14 w-full rounded-xl bg-[#FAF7F5]" />
+                </div>
+              ) : bundle ? (
                 <ParticipantBonusPanel
                   groupId={bundle.group.id}
                   groupStatus={bundle.group.status}
@@ -933,9 +984,30 @@ export function AdminDashboard() {
                   onToggleOvertime={handleToggleParticipantOvertime}
                   onDeleteParticipant={handleDeleteParticipant}
                 />
-              </div>
+              ) : null}
+            </div>
+          )}
 
-              <div id="section-monitoring" className="scroll-mt-24">
+          {activeTab === "monitoring" && (
+            <div>
+              {groups.length === 0 ? (
+                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 text-center space-y-3 shadow-xs">
+                  <div className="text-sm font-bold text-[#1A1A1A]">尚未建立比賽組別</div>
+                  <button
+                    type="button"
+                    onClick={() => setShowCsvModal(true)}
+                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#E85D2A] hover:bg-[#D14D1D] text-white text-xs font-semibold transition cursor-pointer shadow-sm"
+                  >
+                    <Plus className="w-4 h-4" />
+                    匯入新組別 (CSV)
+                  </button>
+                </div>
+              ) : loadingBundle && !bundle ? (
+                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 space-y-3 animate-pulse">
+                  <div className="h-5 w-52 rounded bg-[#EFEAE6]" />
+                  <div className="h-28 w-full rounded-xl bg-[#FAF7F5]" />
+                </div>
+              ) : bundle ? (
                 <MonitoringAndSettlePanel
                   mode={session.mode}
                   globalJudgeCount={globalJudgeCount}
@@ -959,9 +1031,9 @@ export function AdminDashboard() {
                   onSimulateScore={handleSimulateScore}
                   onResetJudgeProgress={handleResetJudgeProgress}
                 />
-              </div>
-            </>
-          ) : null}
+              ) : null}
+            </div>
+          )}
         </main>
       </div>
 

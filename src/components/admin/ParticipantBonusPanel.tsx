@@ -497,8 +497,8 @@ export function ParticipantBonusPanel({
               value={presetName}
               disabled={savingPreset}
               onChange={(e) => setPresetName(e.target.value)}
-              placeholder="加分項目名稱（如：舞台創意、準時報到）"
-              className="flex-1 min-w-[220px] px-3 py-1.5 bg-white border border-[#DDD3CA] rounded-lg text-xs text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-amber-500"
+              placeholder="新增常用項目名稱"
+              className="flex-1 min-w-[200px] px-3 py-1.5 bg-white border border-[#DDD3CA] rounded-lg text-xs text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
             />
             <button
               type="submit"
@@ -566,7 +566,7 @@ export function ParticipantBonusPanel({
                 key={p.id}
                 className={`p-4 rounded-xl border transition ${
                   p.is_overtime
-                    ? "bg-rose-950/20 border-rose-500/40"
+                    ? "bg-rose-50 border-rose-300"
                     : "bg-[#FAF7F5] border-[#E7DFD8]"
                 }`}
               >
@@ -845,10 +845,10 @@ export function ParticipantBonusPanel({
                                 onClick={() =>
                                   handleSelectPresetForParticipant(p.id, name)
                                 }
-                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-medium transition disabled:opacity-50 ${
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition disabled:opacity-50 ${
                                   selected
-                                    ? "bg-amber-600/30 border-amber-400 text-amber-100"
-                                    : "bg-[#EFEAE6] hover:bg-amber-600/20 hover:border-amber-500/40 border-[#DDD3CA] text-[#2D2926]"
+                                    ? "bg-[#FFEDD5] border-[#E85D2A] text-[#9A3412]"
+                                    : "bg-[#EFEAE6] hover:bg-[#FFEDD5] hover:border-[#E85D2A]/50 border-[#DDD3CA] text-[#2D2926]"
                                 }`}
                               >
                                 {name}

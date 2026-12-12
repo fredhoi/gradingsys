@@ -292,8 +292,12 @@ export function JudgeWorkspace() {
 
   if (!hydrated) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-slate-50 text-slate-500 text-sm font-medium">
-        載入評審介面中...
+      <div className="min-h-screen bg-white">
+        <div className="h-16 bg-[#FFB300]" />
+        <div className="max-w-3xl mx-auto px-4 py-6 space-y-4 animate-pulse">
+          <div className="h-24 rounded-xl bg-[#F3F4F6]" />
+          <div className="h-20 rounded-xl bg-[#F3F4F6]" />
+        </div>
       </div>
     );
   }
@@ -304,9 +308,29 @@ export function JudgeWorkspace() {
 
   if (!groupsInitialized && loadingGroups) {
     return (
-      <div className="min-h-screen flex flex-col items-center justify-center gap-3 bg-slate-900 text-slate-200 text-sm font-medium">
-        <RefreshCw className="w-6 h-6 animate-spin text-amber-400" />
-        <span>正在同步賽程與開放組別狀態...</span>
+      <div
+        className={`min-h-screen ${
+          darkMode ? "judge-dark bg-[#121212]" : "bg-white"
+        }`}
+      >
+        <div className="h-16 bg-[#FFB300]" />
+        <div className="max-w-3xl mx-auto px-4 py-6 space-y-4 animate-pulse">
+          <div
+            className={`h-24 rounded-xl ${
+              darkMode ? "bg-[#1E1E1E]" : "bg-[#F3F4F6]"
+            }`}
+          />
+          <div
+            className={`h-24 rounded-xl ${
+              darkMode ? "bg-[#1E1E1E]" : "bg-[#F3F4F6]"
+            }`}
+          />
+          <div
+            className={`h-24 rounded-xl ${
+              darkMode ? "bg-[#1E1E1E]" : "bg-[#F3F4F6]"
+            }`}
+          />
+        </div>
       </div>
     );
   }
@@ -792,7 +816,7 @@ export function JudgeWorkspace() {
                 : "bg-white border-[#E5E7EB]"
             }`}
           >
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex items-center justify-between gap-3" aria-live="polite">
               <div className="flex items-center gap-2">
                 <Star className="w-4 h-4 text-[#FFB300] fill-[#FFB300]" />
                 <span

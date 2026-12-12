@@ -550,8 +550,8 @@ export function ScoringForm({
             : "bg-white/95 border-[#E5E7EB]"
         }`}
       >
-        <div className="max-w-3xl mx-auto px-4 py-3.5 flex items-center justify-between gap-4">
-          <div>
+        <div className="max-w-3xl mx-auto px-4 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-4">
+          <div aria-live="polite">
             <div
               className={`text-xs font-semibold ${
                 darkMode ? "text-[#9CA3AF]" : "text-[#6B7280]"

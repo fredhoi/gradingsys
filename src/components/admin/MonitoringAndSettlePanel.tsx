@@ -392,7 +392,7 @@ export function MonitoringAndSettlePanel({
                 checked={autoSettle}
                 onChange={(e) => setAutoSettle(e.target.checked)}
                 disabled={group.status === "settled"}
-                className="rounded accent-indigo-500"
+                className="rounded accent-[#E85D2A]"
               />
               全部評完自動結算
             </label>
