@@ -126,6 +126,34 @@ const WEIGHT_SUM_TOLERANCE = 1e-9;
 export const OVERTIME_PENALTY_POINTS = 5;
 
 /**
+ * 計算「班級參與度」人數比例加分：
+ * 公式：(實際出席人數 / 全班人數) × 該組參與度滿分基準，四捨五入至小數點後兩位。
+ */
+export function calculateClassParticipationScore(params: {
+  totalClassSize: number;
+  actualAttendance: number;
+  maxPoints: number;
+}): number {
+  const { totalClassSize, actualAttendance, maxPoints } = params;
+  if (!Number.isInteger(totalClassSize) || totalClassSize <= 0) {
+    throw new Error("全班人數必須為大於 0 的整數。");
+  }
+  if (!Number.isInteger(actualAttendance) || actualAttendance < 0) {
+    throw new Error("實際出席人數不可小於 0。");
+  }
+  if (actualAttendance > totalClassSize) {
+    throw new Error("實際出席人數不可大於全班人數。");
+  }
+  if (!Number.isFinite(maxPoints) || maxPoints <= 0) {
+    throw new Error("參與度滿分基準必須大於 0。");
+  }
+  return (
+    Math.round(((actualAttendance / totalClassSize) * maxPoints + Number.EPSILON) * 100) /
+    100
+  );
+}
+
+/**
  * 將數值四捨五入至小數點後 2 位，並修正 IEEE 754 二進位浮點誤差。
  */
 export function roundToTwoDecimals(value: number): number {

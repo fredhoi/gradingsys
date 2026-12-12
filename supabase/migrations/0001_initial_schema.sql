@@ -46,6 +46,8 @@ CREATE TABLE IF NOT EXISTS public.competition_groups (
   status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'settled')),
   judge_count integer NOT NULL DEFAULT 0 CHECK (judge_count >= 0),
   bonus_presets jsonb NOT NULL DEFAULT '[]'::jsonb,
+  enable_class_participation boolean NOT NULL DEFAULT false,
+  class_participation_max_points numeric(6,2) NOT NULL DEFAULT 5 CHECK (class_participation_max_points > 0),
   sort_order integer NOT NULL DEFAULT 0,
   settled_at timestamptz,
   created_at timestamptz NOT NULL DEFAULT now(),
@@ -56,6 +58,10 @@ ALTER TABLE public.competition_groups
   ADD COLUMN IF NOT EXISTS judge_count integer NOT NULL DEFAULT 0;
 ALTER TABLE public.competition_groups
   ADD COLUMN IF NOT EXISTS bonus_presets jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE public.competition_groups
+  ADD COLUMN IF NOT EXISTS enable_class_participation boolean NOT NULL DEFAULT false;
+ALTER TABLE public.competition_groups
+  ADD COLUMN IF NOT EXISTS class_participation_max_points numeric(6,2) NOT NULL DEFAULT 5;
 ALTER TABLE public.competition_groups
   ADD COLUMN IF NOT EXISTS sort_order integer NOT NULL DEFAULT 0;
 
@@ -117,6 +123,8 @@ CREATE TABLE IF NOT EXISTS public.participants (
   display_order integer NOT NULL DEFAULT 0,
   admin_bonuses jsonb NOT NULL DEFAULT '[]'::jsonb,
   is_overtime boolean NOT NULL DEFAULT false,
+  total_class_size integer CHECK (total_class_size IS NULL OR total_class_size > 0),
+  actual_attendance integer CHECK (actual_attendance IS NULL OR actual_attendance >= 0),
   created_at timestamptz NOT NULL DEFAULT now(),
   UNIQUE (group_id, id),
   UNIQUE (group_id, participant_code)
@@ -126,6 +134,10 @@ ALTER TABLE public.participants
   ADD COLUMN IF NOT EXISTS admin_bonuses jsonb NOT NULL DEFAULT '[]'::jsonb;
 ALTER TABLE public.participants
   ADD COLUMN IF NOT EXISTS is_overtime boolean NOT NULL DEFAULT false;
+ALTER TABLE public.participants
+  ADD COLUMN IF NOT EXISTS total_class_size integer;
+ALTER TABLE public.participants
+  ADD COLUMN IF NOT EXISTS actual_attendance integer;
 
 CREATE INDEX IF NOT EXISTS idx_participants_group_order
   ON public.participants (group_id, display_order, participant_code);

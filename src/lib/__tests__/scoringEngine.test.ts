@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  calculateClassParticipationScore,
   calculateJudgeWeightedScore,
   calculateParticipantFinalAverage,
   roundToTwoDecimals,
@@ -620,5 +621,110 @@ describe("settleGroup — ranking, ties, special awards & Google Sheets output",
       "[行政加分] 環保加分": 2,
     });
     expect(result.googleSheetsResults[0].adminBonusTotal).toBe(5);
+  });
+});
+
+describe("calculateClassParticipationScore", () => {
+  it("computes (actual / total) * maxPoints rounded to 2 decimals", () => {
+    expect(
+      calculateClassParticipationScore({
+        totalClassSize: 30,
+        actualAttendance: 28,
+        maxPoints: 5,
+      })
+    ).toBe(4.67);
+
+    expect(
+      calculateClassParticipationScore({
+        totalClassSize: 30,
+        actualAttendance: 30,
+        maxPoints: 10,
+      })
+    ).toBe(10);
+
+    expect(
+      calculateClassParticipationScore({
+        totalClassSize: 30,
+        actualAttendance: 0,
+        maxPoints: 5,
+      })
+    ).toBe(0);
+  });
+
+  it("rejects invalid class size, attendance, or maxPoints", () => {
+    expect(() =>
+      calculateClassParticipationScore({
+        totalClassSize: 0,
+        actualAttendance: 0,
+        maxPoints: 5,
+      })
+    ).toThrow();
+
+    expect(() =>
+      calculateClassParticipationScore({
+        totalClassSize: 30,
+        actualAttendance: 31,
+        maxPoints: 5,
+      })
+    ).toThrow();
+
+    expect(() =>
+      calculateClassParticipationScore({
+        totalClassSize: 30,
+        actualAttendance: -1,
+        maxPoints: 5,
+      })
+    ).toThrow();
+  });
+
+  it("exports class participation bonus as [行政加分] 班級參與度 in settleGroup", () => {
+    const score = calculateClassParticipationScore({
+      totalClassSize: 30,
+      actualAttendance: 28,
+      maxPoints: 5,
+    });
+    const settled = settleGroup({
+      groupName: "班際合唱組",
+      criteria: DEFAULT_CRITERIA,
+      participants: [
+        {
+          participantId: "01",
+          participantName: "3年2班",
+          performanceItem: "合唱",
+          submissions: [
+            {
+              judgeId: "Judge-01",
+              scores: [
+                { name: "技巧", score: 80 },
+                { name: "創意", score: 80 },
+                { name: "台風", score: 80 },
+              ],
+            },
+            {
+              judgeId: "Judge-02",
+              scores: [
+                { name: "技巧", score: 85 },
+                { name: "創意", score: 85 },
+                { name: "台風", score: 85 },
+              ],
+            },
+            {
+              judgeId: "Judge-03",
+              scores: [
+                { name: "技巧", score: 90 },
+                { name: "創意", score: 90 },
+                { name: "台風", score: 90 },
+              ],
+            },
+          ],
+          adminBonuses: [{ id: "cp-1", name: "班級參與度", points: score }],
+        },
+      ],
+    });
+
+    expect(settled.googleSheetsResults[0].adminBonusesBreakdown).toEqual({
+      "[行政加分] 班級參與度": 4.67,
+    });
+    expect(settled.googleSheetsResults[0].finalAverage).toBe(89.67);
   });
 });

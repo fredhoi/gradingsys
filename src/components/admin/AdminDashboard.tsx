@@ -33,6 +33,7 @@ import {
   fetchGlobalJudgeCount,
   fetchGroupBundle,
   fetchGroupRecordSummaries,
+  fetchSavedClassSizesByName,
   fetchWebhookUrlSetting,
   loadAdminSession,
   persistSettlementResults,
@@ -48,8 +49,10 @@ import {
   subscribeToGroupRealtime,
   unlockGroupSettlement,
   updateGroupBonusPresets,
+  updateGroupClassParticipationConfig,
   updateGroupStatus,
   updateParticipantBonuses,
+  updateParticipantClassParticipation,
   updateParticipantOvertime,
   type AdminSession,
   type CsvParticipantInput,
@@ -73,6 +76,9 @@ export function AdminDashboard() {
   const [groups, setGroups] = useState<CompetitionGroupRow[]>([]);
   const [groupSummaries, setGroupSummaries] = useState<GroupRecordSummary[]>([]);
   const [globalJudgeCount, setGlobalJudgeCount] = useState<number>(3);
+  const [savedClassSizesByName, setSavedClassSizesByName] = useState<
+    Record<string, number>
+  >({});
   const [loadingSummaries, setLoadingSummaries] = useState(false);
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [bundle, setBundle] = useState<GroupBundle | null>(null);
@@ -108,10 +114,11 @@ export function AdminDashboard() {
     async (activeSession: AdminSession, preferredGroupId?: string) => {
       setGlobalError(null);
       try {
-        const [list, summaries, judgeCount] = await Promise.all([
+        const [list, summaries, judgeCount, classSizes] = await Promise.all([
           fetchAllGroups(activeSession),
           fetchGroupRecordSummaries(activeSession).catch(() => null),
           fetchGlobalJudgeCount(activeSession).catch(() => null),
+          fetchSavedClassSizesByName(activeSession).catch(() => null),
         ]);
         setGroups(list);
         if (summaries) {
@@ -119,6 +126,9 @@ export function AdminDashboard() {
         }
         if (typeof judgeCount === "number") {
           setGlobalJudgeCount(judgeCount);
+        }
+        if (classSizes) {
+          setSavedClassSizesByName(classSizes);
         }
         setSelectedGroupId((prev) => {
           if (preferredGroupId && list.some((g) => g.id === preferredGroupId)) {
@@ -416,6 +426,96 @@ export function AdminDashboard() {
   ) => {
     if (!session || !selectedGroupId) return;
     await updateParticipantBonuses(session, selectedGroupId, participantId, bonuses);
+    await loadBundle(session, selectedGroupId);
+  };
+
+  const handleUpdateClassParticipationConfig = async (config: {
+    enable_class_participation: boolean;
+    class_participation_max_points: number;
+  }) => {
+    if (!session || !selectedGroupId) return;
+    const updatedGroup = await updateGroupClassParticipationConfig(
+      session,
+      selectedGroupId,
+      config
+    );
+    setGroups((prev) =>
+      prev.map((g) => (g.id === updatedGroup.id ? updatedGroup : g))
+    );
+    await loadBundle(session, selectedGroupId);
+  };
+
+  const handleSaveParticipantClassSize = async (
+    participantId: string,
+    totalClassSize: number
+  ) => {
+    if (!session || !selectedGroupId) return;
+    const updated = await updateParticipantClassParticipation(
+      session,
+      selectedGroupId,
+      participantId,
+      { total_class_size: totalClassSize }
+    );
+    setSavedClassSizesByName((prev) => ({
+      ...prev,
+      [updated.name_or_class.trim()]: totalClassSize,
+    }));
+    await loadBundle(session, selectedGroupId);
+  };
+
+  const handleApplyClassParticipationBonus = async (
+    participantId: string,
+    params: {
+      totalClassSize: number;
+      actualAttendance: number;
+      calculatedScore: number;
+    }
+  ) => {
+    if (!session || !selectedGroupId || !bundle) return;
+    const targetParticipant = bundle.participants.find(
+      (p) => p.id === participantId
+    );
+    if (!targetParticipant) return;
+
+    const existingBonuses = targetParticipant.admin_bonuses ?? [];
+    const participationIndex = existingBonuses.findIndex(
+      (b) => b.name.trim() === "班級參與度"
+    );
+
+    const nextBonuses: AdminBonusItem[] =
+      participationIndex >= 0
+        ? existingBonuses.map((b, idx) =>
+            idx === participationIndex
+              ? { ...b, name: "班級參與度", points: params.calculatedScore }
+              : b
+          )
+        : [
+            ...existingBonuses,
+            {
+              id:
+                typeof crypto !== "undefined" &&
+                typeof crypto.randomUUID === "function"
+                  ? crypto.randomUUID()
+                  : `bonus-${Date.now()}`,
+              name: "班級參與度",
+              points: params.calculatedScore,
+            },
+          ];
+
+    const updated = await updateParticipantClassParticipation(
+      session,
+      selectedGroupId,
+      participantId,
+      {
+        total_class_size: params.totalClassSize,
+        actual_attendance: params.actualAttendance,
+        admin_bonuses: nextBonuses,
+      }
+    );
+    setSavedClassSizesByName((prev) => ({
+      ...prev,
+      [updated.name_or_class.trim()]: params.totalClassSize,
+    }));
     await loadBundle(session, selectedGroupId);
   };
 
@@ -810,9 +910,24 @@ export function AdminDashboard() {
 
               <div id="section-bonuses" className="scroll-mt-24">
                 <ParticipantBonusPanel
+                  groupId={bundle.group.id}
                   groupStatus={bundle.group.status}
                   participants={bundle.participants}
                   bonusPresets={bundle.group.bonus_presets ?? []}
+                  enableClassParticipation={Boolean(
+                    bundle.group.enable_class_participation
+                  )}
+                  classParticipationMaxPoints={Number(
+                    bundle.group.class_participation_max_points ?? 5
+                  )}
+                  savedClassSizesByName={savedClassSizesByName}
+                  onUpdateClassParticipationConfig={
+                    handleUpdateClassParticipationConfig
+                  }
+                  onSaveParticipantClassSize={handleSaveParticipantClassSize}
+                  onApplyClassParticipationBonus={
+                    handleApplyClassParticipationBonus
+                  }
                   onUpdateBonusPresets={handleUpdateBonusPresets}
                   onUpdateBonuses={handleUpdateParticipantBonuses}
                   onToggleOvertime={handleToggleParticipantOvertime}

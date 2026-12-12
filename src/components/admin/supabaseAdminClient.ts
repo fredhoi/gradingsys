@@ -703,6 +703,8 @@ export async function createGroupFromCsv(
       status: "draft",
       judge_count: globalCount,
       bonus_presets: [],
+      enable_class_participation: false,
+      class_participation_max_points: 5,
       sort_order: maxOrder + 1,
       settled_at: null,
       created_at: now,
@@ -719,6 +721,8 @@ export async function createGroupFromCsv(
       display_order: idx,
       admin_bonuses: [],
       is_overtime: false,
+      total_class_size: null,
+      actual_attendance: null,
       created_at: now,
     }));
 
@@ -1687,6 +1691,8 @@ export async function updateParticipantBonuses(
     ...updated[0],
     admin_bonuses: Array.isArray(updated[0].admin_bonuses) ? updated[0].admin_bonuses : [],
     is_overtime: Boolean(updated[0].is_overtime),
+    total_class_size: updated[0].total_class_size ?? null,
+    actual_attendance: updated[0].actual_attendance ?? null,
   };
 }
 
@@ -1728,7 +1734,153 @@ export async function updateParticipantOvertime(
     ...updated[0],
     admin_bonuses: Array.isArray(updated[0].admin_bonuses) ? updated[0].admin_bonuses : [],
     is_overtime: Boolean(updated[0].is_overtime),
+    total_class_size: updated[0].total_class_size ?? null,
+    actual_attendance: updated[0].actual_attendance ?? null,
   };
+}
+
+export async function updateGroupClassParticipationConfig(
+  session: AdminSession,
+  groupId: string,
+  config: {
+    enable_class_participation: boolean;
+    class_participation_max_points: number;
+  }
+): Promise<CompetitionGroupRow> {
+  const maxPoints = Number(config.class_participation_max_points);
+  if (!Number.isFinite(maxPoints) || maxPoints <= 0) {
+    throw new Error("參與度滿分基準必須為大於 0 的數字。");
+  }
+
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到比賽組別。");
+    if (group.status === "settled") {
+      throw new Error("已結算組別不可修改班級參與度設定。");
+    }
+    group.enable_class_participation = config.enable_class_participation;
+    group.class_participation_max_points = maxPoints;
+    group.updated_at = new Date().toISOString();
+    writeDemoStore(store);
+    return { ...group };
+  }
+
+  const updated = await supabaseRest<CompetitionGroupRow[]>(
+    session,
+    `competition_groups?id=eq.${encodeURIComponent(groupId)}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify({
+        enable_class_participation: config.enable_class_participation,
+        class_participation_max_points: maxPoints,
+      }),
+    }
+  );
+  if (!updated[0]) {
+    throw new Error("更新班級參與度設定失敗。");
+  }
+  return updated[0];
+}
+
+export async function updateParticipantClassParticipation(
+  session: AdminSession,
+  groupId: string,
+  participantId: string,
+  payload: {
+    total_class_size: number | null;
+    actual_attendance?: number | null;
+    admin_bonuses?: AdminBonusItem[];
+  }
+): Promise<ParticipantRow> {
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    const group = store.groups.find((g) => g.id === groupId);
+    if (!group) throw new Error("找不到比賽組別。");
+    if (group.status === "settled") {
+      throw new Error("已結算組別不可修改參賽隊伍資料。");
+    }
+    const participant = store.participants.find(
+      (p) => p.id === participantId && p.group_id === groupId
+    );
+    if (!participant) throw new Error("找不到指定的參賽隊伍。");
+    participant.total_class_size = payload.total_class_size;
+    if (payload.actual_attendance !== undefined) {
+      participant.actual_attendance = payload.actual_attendance;
+    }
+    if (payload.admin_bonuses !== undefined) {
+      participant.admin_bonuses = payload.admin_bonuses;
+    }
+    writeDemoStore(store);
+    return { ...participant };
+  }
+
+  const patchBody: Record<string, unknown> = {
+    total_class_size: payload.total_class_size,
+  };
+  if (payload.actual_attendance !== undefined) {
+    patchBody.actual_attendance = payload.actual_attendance;
+  }
+  if (payload.admin_bonuses !== undefined) {
+    patchBody.admin_bonuses = payload.admin_bonuses;
+  }
+
+  const updated = await supabaseRest<ParticipantRow[]>(
+    session,
+    `participants?id=eq.${encodeURIComponent(participantId)}&group_id=eq.${encodeURIComponent(groupId)}`,
+    {
+      method: "PATCH",
+      headers: { Prefer: "return=representation" },
+      body: JSON.stringify(patchBody),
+    }
+  );
+  if (!updated[0]) {
+    throw new Error("儲存班級參與度資料失敗。");
+  }
+  return {
+    ...updated[0],
+    admin_bonuses: Array.isArray(updated[0].admin_bonuses) ? updated[0].admin_bonuses : [],
+    is_overtime: Boolean(updated[0].is_overtime),
+    total_class_size: updated[0].total_class_size ?? null,
+    actual_attendance: updated[0].actual_attendance ?? null,
+  };
+}
+
+export async function fetchSavedClassSizesByName(
+  session: AdminSession
+): Promise<Record<string, number>> {
+  const result: Record<string, number> = {};
+  if (session.mode === "demo") {
+    const store = readDemoStore();
+    for (const p of store.participants) {
+      const key = p.name_or_class.trim();
+      const size = Number(p.total_class_size ?? 0);
+      if (key && Number.isInteger(size) && size > 0) {
+        result[key] = size;
+      }
+    }
+    return result;
+  }
+
+  try {
+    const rows = await supabaseRest<
+      Array<{ name_or_class: string; total_class_size: number | null }>
+    >(
+      session,
+      "participants?total_class_size=not.is.null&select=name_or_class,total_class_size"
+    );
+    for (const row of rows) {
+      const key = row.name_or_class.trim();
+      const size = Number(row.total_class_size ?? 0);
+      if (key && Number.isInteger(size) && size > 0) {
+        result[key] = size;
+      }
+    }
+  } catch {
+    // Graceful fallback if total_class_size column hasn't been migrated yet
+  }
+  return result;
 }
 
 /**

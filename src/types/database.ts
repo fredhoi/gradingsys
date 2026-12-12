@@ -25,6 +25,8 @@ export interface CompetitionGroupRow {
   status: GroupStatus;
   judge_count?: number;
   bonus_presets?: string[];
+  enable_class_participation?: boolean;
+  class_participation_max_points?: number;
   sort_order: number;
   settled_at: string | null;
   created_at: string;
@@ -59,6 +61,8 @@ export interface ParticipantRow {
   display_order: number;
   admin_bonuses: AdminBonusItem[];
   is_overtime: boolean;
+  total_class_size?: number | null;
+  actual_attendance?: number | null;
   created_at: string;
 }
 

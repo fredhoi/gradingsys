@@ -9,18 +9,43 @@ import {
   Clock,
   BookmarkPlus,
   Trash2,
+  Users,
+  Calculator,
+  Save,
+  CheckCircle2,
 } from "lucide-react";
 import type {
   AdminBonusItem,
   GroupStatus,
   ParticipantRow,
 } from "@/types/database";
+import { calculateClassParticipationScore } from "@/lib/scoringEngine";
 import { AdminConfirmModal } from "./AdminConfirmModal";
 
 interface ParticipantBonusPanelProps {
+  groupId: string;
   groupStatus: GroupStatus;
   participants: ParticipantRow[];
   bonusPresets: string[];
+  enableClassParticipation: boolean;
+  classParticipationMaxPoints: number;
+  savedClassSizesByName: Record<string, number>;
+  onUpdateClassParticipationConfig: (config: {
+    enable_class_participation: boolean;
+    class_participation_max_points: number;
+  }) => Promise<void>;
+  onSaveParticipantClassSize: (
+    participantId: string,
+    totalClassSize: number
+  ) => Promise<void>;
+  onApplyClassParticipationBonus: (
+    participantId: string,
+    params: {
+      totalClassSize: number;
+      actualAttendance: number;
+      calculatedScore: number;
+    }
+  ) => Promise<void>;
   onUpdateBonusPresets: (presets: string[]) => Promise<void>;
   onUpdateBonuses: (
     participantId: string,
@@ -41,9 +66,16 @@ function createBonusId(): string {
 }
 
 export function ParticipantBonusPanel({
+  groupId,
   groupStatus,
   participants,
   bonusPresets,
+  enableClassParticipation,
+  classParticipationMaxPoints,
+  savedClassSizesByName,
+  onUpdateClassParticipationConfig,
+  onSaveParticipantClassSize,
+  onApplyClassParticipationBonus,
   onUpdateBonusPresets,
   onUpdateBonuses,
   onToggleOvertime,
@@ -53,6 +85,168 @@ export function ParticipantBonusPanel({
 
   const [presetName, setPresetName] = useState("");
   const [savingPreset, setSavingPreset] = useState(false);
+
+  const [maxPointsDraft, setMaxPointsDraft] = useState(
+    String(classParticipationMaxPoints || 5)
+  );
+  const [savingParticipationConfig, setSavingParticipationConfig] =
+    useState(false);
+  const [participationDrafts, setParticipationDrafts] = useState<
+    Record<string, { total: string; actual: string }>
+  >({});
+  const [participationStatus, setParticipationStatus] = useState<
+    Record<string, string>
+  >({});
+
+  React.useEffect(() => {
+    setMaxPointsDraft(String(classParticipationMaxPoints || 5));
+  }, [groupId, classParticipationMaxPoints]);
+
+  React.useEffect(() => {
+    setParticipationDrafts({});
+    setParticipationStatus({});
+  }, [groupId]);
+
+  const getParticipationDraft = (p: ParticipantRow) => {
+    const existing = participationDrafts[p.id];
+    if (existing) return existing;
+    const savedTotal =
+      p.total_class_size !== null && p.total_class_size !== undefined
+        ? String(p.total_class_size)
+        : savedClassSizesByName[p.name_or_class.trim()] !== undefined
+          ? String(savedClassSizesByName[p.name_or_class.trim()])
+          : "";
+    const savedActual =
+      p.actual_attendance !== null && p.actual_attendance !== undefined
+        ? String(p.actual_attendance)
+        : "";
+    return { total: savedTotal, actual: savedActual };
+  };
+
+  const setParticipationDraft = (
+    p: ParticipantRow,
+    patch: Partial<{ total: string; actual: string }>
+  ) => {
+    setParticipationDrafts((prev) => ({
+      ...prev,
+      [p.id]: { ...getParticipationDraft(p), ...patch },
+    }));
+  };
+
+  const handleToggleClassParticipation = async () => {
+    if (isSettled || savingParticipationConfig) return;
+    setErrorMsg(null);
+    setSavingParticipationConfig(true);
+    try {
+      const parsedMax = Number(maxPointsDraft);
+      const validMax =
+        Number.isFinite(parsedMax) && parsedMax > 0
+          ? parsedMax
+          : classParticipationMaxPoints || 5;
+      await onUpdateClassParticipationConfig({
+        enable_class_participation: !enableClassParticipation,
+        class_participation_max_points: validMax,
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "更新班級參與度開關失敗。"
+      );
+    } finally {
+      setSavingParticipationConfig(false);
+    }
+  };
+
+  const handleSaveMaxPoints = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const parsedMax = Number(maxPointsDraft);
+    if (!Number.isFinite(parsedMax) || parsedMax <= 0) {
+      setErrorMsg("參與度滿分基準必須為大於 0 的數字。");
+      return;
+    }
+    setErrorMsg(null);
+    setSavingParticipationConfig(true);
+    try {
+      await onUpdateClassParticipationConfig({
+        enable_class_participation: enableClassParticipation,
+        class_participation_max_points: parsedMax,
+      });
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "更新參與度滿分基準失敗。"
+      );
+    } finally {
+      setSavingParticipationConfig(false);
+    }
+  };
+
+  const handleSaveClassSizeOnly = async (p: ParticipantRow) => {
+    const draft = getParticipationDraft(p);
+    const totalNum = Number(draft.total);
+    if (!Number.isInteger(totalNum) || totalNum <= 0) {
+      setErrorMsg("全班人數必須為大於 0 的正整數。");
+      return;
+    }
+    setErrorMsg(null);
+    setSavingId(p.id);
+    try {
+      await onSaveParticipantClassSize(p.id, totalNum);
+      setParticipationStatus((prev) => ({
+        ...prev,
+        [p.id]: `已儲存全班人數：${totalNum} 人`,
+      }));
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : "儲存全班人數失敗。");
+    } finally {
+      setSavingId(null);
+    }
+  };
+
+  const handleApplyParticipation = async (p: ParticipantRow) => {
+    const draft = getParticipationDraft(p);
+    const totalNum = Number(draft.total);
+    const actualNum = Number(draft.actual);
+    const maxPts = Number(classParticipationMaxPoints || 5);
+
+    if (!draft.total.trim() || !Number.isInteger(totalNum) || totalNum <= 0) {
+      setErrorMsg("全班人數必須為大於 0 的正整數。");
+      return;
+    }
+    if (
+      !draft.actual.trim() ||
+      !Number.isInteger(actualNum) ||
+      actualNum < 0 ||
+      actualNum > totalNum
+    ) {
+      setErrorMsg("實際出席人數須為 0 至全班人數之間的整數。");
+      return;
+    }
+
+    const calculatedScore = calculateClassParticipationScore({
+      totalClassSize: totalNum,
+      actualAttendance: actualNum,
+      maxPoints: maxPts,
+    });
+
+    setErrorMsg(null);
+    setSavingId(p.id);
+    try {
+      await onApplyClassParticipationBonus(p.id, {
+        totalClassSize: totalNum,
+        actualAttendance: actualNum,
+        calculatedScore,
+      });
+      setParticipationStatus((prev) => ({
+        ...prev,
+        [p.id]: `已套用班級參與度 +${calculatedScore.toFixed(2)} 分（${actualNum}/${totalNum}）`,
+      }));
+    } catch (err) {
+      setErrorMsg(
+        err instanceof Error ? err.message : "套用班級參與度加分失敗。"
+      );
+    } finally {
+      setSavingId(null);
+    }
+  };
 
   const [draftInputs, setDraftInputs] = useState<
     Record<string, { name: string; points: string }>
@@ -215,6 +409,77 @@ export function ParticipantBonusPanel({
           <span className="px-2.5 py-1 rounded-lg bg-[#EFEAE6] text-[#6B6560] text-xs font-semibold">
             組別已結算鎖定
           </span>
+        )}
+      </div>
+
+      {/* 每組獨立「班級參與度」比例加分設定開關與滿分基準 */}
+      <div className="p-4 rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5">
+            <Users className="w-4 h-4 text-[#E85D2A] shrink-0 mt-0.5" />
+            <div>
+              <div className="text-xs font-bold text-[#1A1A1A]">
+                啟用「班級參與度」人數比例加分
+              </div>
+              <p className="text-[11px] text-[#6B6560] mt-0.5">
+                公式：（實際出席人數 ÷ 全班人數）× 參與度滿分基準，四捨五入至小數點後兩位（各組獨立設定）
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            role="switch"
+            aria-checked={enableClassParticipation}
+            disabled={isSettled || savingParticipationConfig}
+            onClick={() => void handleToggleClassParticipation()}
+            className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
+              enableClassParticipation
+                ? "bg-[#E85D2A] border-[#E85D2A]"
+                : "bg-[#E7DFD8] border-[#DDD3CA]"
+            }`}
+          >
+            <span
+              className={`inline-block h-5 w-5 transform rounded-full bg-white shadow-xs transition-transform ${
+                enableClassParticipation ? "translate-x-6" : "translate-x-1"
+              }`}
+            />
+          </button>
+        </div>
+
+        {enableClassParticipation && (
+          <form
+            onSubmit={handleSaveMaxPoints}
+            className="pt-2.5 border-t border-[#E7DFD8] flex flex-wrap items-center gap-2.5"
+          >
+            <label
+              htmlFor="class-participation-max-points"
+              className="text-xs font-semibold text-[#4A4540]"
+            >
+              參與度滿分基準：
+            </label>
+            <input
+              id="class-participation-max-points"
+              type="number"
+              min="0.01"
+              step="any"
+              disabled={isSettled || savingParticipationConfig}
+              value={maxPointsDraft}
+              onChange={(e) => setMaxPointsDraft(e.target.value)}
+              className="w-24 px-3 py-1.5 bg-white border border-[#DDD3CA] rounded-lg text-xs font-mono font-bold text-[#1A1A1A] text-right focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
+            />
+            <span className="text-xs text-[#6B6560]">分</span>
+            {!isSettled && (
+              <button
+                type="submit"
+                disabled={savingParticipationConfig}
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E85D2A] hover:bg-[#D14D1D] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
+              >
+                <Save className="w-3.5 h-3.5" />
+                {savingParticipationConfig ? "儲存中..." : "儲存基準"}
+              </button>
+            )}
+          </form>
         )}
       </div>
 
@@ -407,6 +672,159 @@ export function ParticipantBonusPanel({
                     )}
                   </div>
                 </div>
+
+                {/* 班級參與度計算器（僅在該組別啟用時顯示） */}
+                {enableClassParticipation && (
+                  <div className="mt-3 pt-3 border-t border-[#E7DFD8]">
+                    {(() => {
+                      const pDraft = getParticipationDraft(p);
+                      const totalNum = Number(pDraft.total);
+                      const actualNum = Number(pDraft.actual);
+                      const maxPts = Number(classParticipationMaxPoints || 5);
+                      const hasBoth =
+                        pDraft.total.trim() !== "" && pDraft.actual.trim() !== "";
+                      const isTotalValid =
+                        pDraft.total.trim() !== "" &&
+                        Number.isInteger(totalNum) &&
+                        totalNum > 0;
+                      const isActualValid =
+                        pDraft.actual.trim() !== "" &&
+                        Number.isInteger(actualNum) &&
+                        actualNum >= 0 &&
+                        (!isTotalValid || actualNum <= totalNum);
+
+                      let validationMsg = "";
+                      if (pDraft.total.trim() !== "" && !isTotalValid) {
+                        validationMsg = "全班人數須為大於 0 的正整數。";
+                      } else if (hasBoth && actualNum < 0) {
+                        validationMsg = "實際出席人數不可小於 0。";
+                      } else if (hasBoth && isTotalValid && actualNum > totalNum) {
+                        validationMsg = "實際出席人數不可大於全班人數。";
+                      } else if (hasBoth && !Number.isInteger(actualNum)) {
+                        validationMsg = "實際出席人數須為整數。";
+                      }
+
+                      const previewScore =
+                        isTotalValid && isActualValid
+                          ? calculateClassParticipationScore({
+                              totalClassSize: totalNum,
+                              actualAttendance: actualNum,
+                              maxPoints: maxPts,
+                            })
+                          : null;
+                      const autoFilledFromSibling =
+                        (p.total_class_size === null ||
+                          p.total_class_size === undefined) &&
+                        savedClassSizesByName[p.name_or_class.trim()] !==
+                          undefined;
+
+                      return (
+                        <div className="p-3.5 rounded-xl bg-white border border-[#E7DFD8] space-y-2.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2 text-xs font-bold text-[#1A1A1A]">
+                              <Calculator className="w-4 h-4 text-[#E85D2A]" />
+                              <span>班級參與度計算器</span>
+                              {autoFilledFromSibling && (
+                                <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">
+                                  已自動帶入同名班級人數
+                                </span>
+                              )}
+                            </div>
+                            {previewScore !== null && (
+                              <span className="text-xs font-mono font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full">
+                                {actualNum} / {totalNum} × {maxPts} ={" "}
+                                {previewScore.toFixed(2)} 分
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="flex flex-wrap items-end gap-2.5">
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
+                                全班人數
+                              </label>
+                              <div className="flex items-center gap-1.5">
+                                <input
+                                  type="number"
+                                  min={1}
+                                  step={1}
+                                  disabled={isSettled || busy}
+                                  value={pDraft.total}
+                                  onChange={(e) =>
+                                    setParticipationDraft(p, {
+                                      total: e.target.value,
+                                    })
+                                  }
+                                  placeholder="例如：30"
+                                  className="w-24 px-2.5 py-1.5 bg-[#FAF7F5] border border-[#DDD3CA] rounded-lg text-xs font-mono text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
+                                />
+                                {!isSettled && (
+                                  <button
+                                    type="button"
+                                    disabled={busy || !isTotalValid}
+                                    onClick={() => void handleSaveClassSizeOnly(p)}
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EFEAE6] hover:bg-[#E7DFD8] border border-[#DDD3CA] text-[#1A1A1A] text-xs font-semibold disabled:opacity-45 cursor-pointer transition"
+                                  >
+                                    <Save className="w-3.5 h-3.5" />
+                                    儲存人數
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            <div>
+                              <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
+                                實際出席人數
+                              </label>
+                              <input
+                                type="number"
+                                min={0}
+                                step={1}
+                                disabled={isSettled || busy}
+                                value={pDraft.actual}
+                                onChange={(e) =>
+                                  setParticipationDraft(p, {
+                                    actual: e.target.value,
+                                  })
+                                }
+                                placeholder="例如：28"
+                                className="w-24 px-2.5 py-1.5 bg-[#FAF7F5] border border-[#DDD3CA] rounded-lg text-xs font-mono text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
+                              />
+                            </div>
+
+                            {!isSettled && (
+                              <button
+                                type="button"
+                                disabled={
+                                  busy ||
+                                  previewScore === null ||
+                                  Boolean(validationMsg)
+                                }
+                                onClick={() => void handleApplyParticipation(p)}
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E85D2A] hover:bg-[#D14D1D] disabled:opacity-45 text-white text-xs font-semibold transition cursor-pointer ml-auto"
+                              >
+                                <Calculator className="w-3.5 h-3.5" />
+                                計算並套用加分
+                              </button>
+                            )}
+                          </div>
+
+                          {validationMsg && (
+                            <p className="text-[11px] font-semibold text-rose-600">
+                              {validationMsg}
+                            </p>
+                          )}
+                          {participationStatus[p.id] && !validationMsg && (
+                            <p className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-700">
+                              <CheckCircle2 className="w-3.5 h-3.5" />
+                              {participationStatus[p.id]}
+                            </p>
+                          )}
+                        </div>
+                      );
+                    })()}
+                  </div>
+                )}
 
                 {/* 點選已保存名稱 + 彈性輸入分數區 */}
                 {!isSettled && (
