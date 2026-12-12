@@ -68,6 +68,9 @@ import { CriteriaConfigPanel } from "./CriteriaConfigPanel";
 import { JudgeDispatchPanel } from "./JudgeDispatchPanel";
 import { ParticipantBonusPanel } from "./ParticipantBonusPanel";
 import { MonitoringAndSettlePanel } from "./MonitoringAndSettlePanel";
+import { Alert } from "@/components/ui/Alert";
+import { Button } from "@/components/ui/Button";
+import { Skeleton } from "@/components/ui/Skeleton";
 
 export function AdminDashboard() {
   const [session, setSession] = useState<AdminSession | null>(null);
@@ -547,9 +550,20 @@ export function AdminDashboard() {
     }
   }, [hydrated, session, groups.length, selectedGroup]);
 
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setMobileMenuOpen(false);
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [mobileMenuOpen]);
+
   if (!hydrated) {
     return (
-      <div className="min-h-screen bg-[#EFEAE6] text-[#6B6560] flex items-center justify-center text-sm font-medium">
+      <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--ink-muted)] flex items-center justify-center text-sm font-medium">
         載入管理後台中...
       </div>
     );
@@ -623,8 +637,8 @@ export function AdminDashboard() {
           {/* Brand Logo */}
           <div className="flex items-center justify-between gap-2 px-1">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[#E85D2A] flex items-center justify-center text-white shrink-0 shadow-lg shadow-[#E85D2A]/30">
-                <Sparkles className="w-5 h-5" />
+              <div className="w-10 h-10 rounded-full bg-[var(--brand-accent)] flex items-center justify-center text-white shrink-0 shadow-lg shadow-[#E85D2A]/30">
+                <Sparkles className="w-5 h-5" aria-hidden="true" />
               </div>
               {!collapsed && (
                 <div className="min-w-0">
@@ -674,8 +688,8 @@ export function AdminDashboard() {
               collapsed ? "justify-center p-2" : "px-3 py-2.5"
             }`}
           >
-            <span className="w-7 h-7 rounded-full bg-[#E85D2A] text-white flex items-center justify-center shrink-0">
-              <Plus className="w-4 h-4" />
+            <span className="w-7 h-7 rounded-full bg-[var(--brand-accent)] text-white flex items-center justify-center shrink-0">
+              <Plus className="w-4 h-4" aria-hidden="true" />
             </span>
             {!collapsed && <span className="truncate">匯入新組別 (CSV)</span>}
           </button>
@@ -701,8 +715,9 @@ export function AdminDashboard() {
                   }`}
                 >
                   <Icon
+                    aria-hidden="true"
                     className={`w-4 h-4 shrink-0 ${
-                      isActive ? "text-[#E85D2A]" : "text-zinc-400"
+                      isActive ? "text-[var(--brand-accent)]" : "text-zinc-400"
                     }`}
                   />
                   {!collapsed && <span className="truncate">{item.label}</span>}
@@ -731,10 +746,10 @@ export function AdminDashboard() {
   };
 
   return (
-    <div className="min-h-screen bg-[#EFEAE6] text-[#1A1A1A] flex">
-      {/* Desktop Collapsible Black Sidebar (Promage Style) */}
+    <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--ink-primary)] flex">
+      {/* Desktop Collapsible Obsidian Sidebar */}
       <aside
-        className={`hidden lg:flex flex-col shrink-0 bg-[#0D0D0D] text-white sticky top-0 h-screen transition-all duration-200 z-40 ${
+        className={`hidden lg:flex flex-col shrink-0 bg-[var(--surface-inverse)] text-white sticky top-0 h-screen transition-[width] duration-200 z-40 ${
           sidebarCollapsed ? "w-20" : "w-64"
         }`}
       >
@@ -743,18 +758,18 @@ export function AdminDashboard() {
 
       {/* Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex">
+        <div className="fixed inset-0 z-50 lg:hidden flex" role="dialog" aria-modal="true" aria-label="管理端導覽選單">
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative w-64 max-w-[80vw] bg-[#0D0D0D] text-white h-full shadow-2xl z-10">
+          <aside className="relative w-64 max-w-[82vw] bg-[var(--surface-inverse)] text-white h-full shadow-2xl z-10">
             {renderSidebarContent(true)}
           </aside>
         </div>
       )}
 
-      {/* Main Warm Sand Workspace */}
+      {/* Main Warm Ivory Workspace */}
       <div className="flex-1 min-w-0 flex flex-col">
         <GroupSwitcherBar
           session={session}
@@ -775,92 +790,84 @@ export function AdminDashboard() {
           onOpenMobileMenu={() => setMobileMenuOpen(true)}
         />
 
-        <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-4 space-y-4">
-          {globalError && (
-            <div
-              role="alert"
-              className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs"
-            >
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{globalError}</span>
-            </div>
-          )}
+        <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
+          {globalError && <Alert variant="danger">{globalError}</Alert>}
 
-          {/* 精簡單列 KPI 摘要膠囊條 + 工作區三頁籤切換 */}
-          <div className="flex flex-col gap-3">
+          {/* KPI Summary Strip + 3-Tab Workspace Switcher */}
+          <div className="flex flex-col gap-3.5">
             <section
               aria-label="比賽總覽指標"
-              className="grid grid-cols-2 lg:grid-cols-4 gap-2.5"
+              className="grid grid-cols-2 lg:grid-cols-4 gap-3"
             >
-              <div className="bg-white border border-[#E7DFD8] rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-medium text-[#6B6560]">比賽組別</div>
-                  <div className="text-lg font-bold text-[#1A1A1A] tabular-nums leading-tight">
+                  <div className="text-xs font-medium text-[var(--ink-muted)]">比賽組別</div>
+                  <div className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums leading-tight mt-0.5">
                     {groups.length}{" "}
-                    <span className="text-[11px] font-medium text-[#6B6560]">
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">
                       組（開放 {activeGroupsCount} · 結算 {settledGroupsCount}）
                     </span>
                   </div>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-[#EDE9FE] text-[#7C3AED] flex items-center justify-center shrink-0">
-                  <LayoutDashboard className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
+                  <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
                 </div>
               </div>
 
-              <div className="bg-white border border-[#E7DFD8] rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-medium text-[#6B6560]">本組隊伍</div>
-                  <div className="text-lg font-bold text-[#1A1A1A] tabular-nums leading-tight truncate">
+                  <div className="text-xs font-medium text-[var(--ink-muted)]">本組隊伍</div>
+                  <div className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums leading-tight truncate mt-0.5">
                     {currentParticipantsCount}{" "}
-                    <span className="text-[11px] font-medium text-[#6B6560]">
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">
                       隊 · {selectedGroup ? selectedGroup.group_name : "未選取"}
                     </span>
                   </div>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-[#FFEDD5] text-[#E85D2A] flex items-center justify-center shrink-0">
-                  <Award className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-xl bg-[var(--brand-accent-soft)] text-[var(--brand-accent)] flex items-center justify-center shrink-0">
+                  <Award className="w-4 h-4" aria-hidden="true" />
                 </div>
               </div>
 
-              <div className="bg-white border border-[#E7DFD8] rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-2.5">
                 <div className="min-w-0">
-                  <div className="text-[11px] font-medium text-[#6B6560]">全場評審</div>
-                  <div className="text-lg font-bold text-[#1A1A1A] tabular-nums leading-tight">
+                  <div className="text-xs font-medium text-[var(--ink-muted)]">全場評審</div>
+                  <div className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums leading-tight mt-0.5">
                     {currentCompletedJudgesCount} / {globalJudgeCount}{" "}
-                    <span className="text-[11px] font-medium text-[#6B6560]">位完成</span>
+                    <span className="text-xs font-medium text-[var(--ink-muted)]">位完成</span>
                   </div>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-[#DBEAFE] text-[#2563EB] flex items-center justify-center shrink-0">
-                  <Users className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
+                  <Users className="w-4 h-4" aria-hidden="true" />
                 </div>
               </div>
 
-              <div className="bg-white border border-[#E7DFD8] rounded-xl px-3.5 py-2.5 shadow-xs flex items-center justify-between gap-2">
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-2.5">
                 <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between text-[11px] font-medium text-[#6B6560]">
+                  <div className="flex items-center justify-between text-xs font-medium text-[var(--ink-muted)]">
                     <span>評分進度</span>
-                    <span className="font-mono font-bold text-[#1A1A1A] tabular-nums">
+                    <span className="font-mono font-bold text-[var(--ink-primary)] tabular-nums">
                       {selectedSubmittedScoreCount}/{totalExpectedCells} ({currentProgressPct}%)
                     </span>
                   </div>
-                  <div className="mt-1.5 w-full h-1.5 rounded-full bg-[#EFEAE6] overflow-hidden">
+                  <div className="mt-2 w-full h-2 rounded-full bg-[var(--surface-muted)] overflow-hidden">
                     <div
-                      className="h-full bg-[#E85D2A] rounded-full transition-all duration-300"
+                      className="h-full bg-[var(--brand-accent)] rounded-full transition-[width] duration-300"
                       style={{ width: `${currentProgressPct}%` }}
                     />
                   </div>
                 </div>
-                <div className="w-8 h-8 rounded-full bg-[#FEF9C3] text-[#CA8A04] flex items-center justify-center shrink-0">
-                  <Activity className="w-4 h-4" />
+                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
+                  <Activity className="w-4 h-4" aria-hidden="true" />
                 </div>
               </div>
             </section>
 
-            {/* 三頁籤工作區切換器（1 次點擊直達，免去長距離垂直捲動） */}
+            {/* 3-Tab Workspace Switcher */}
             <div
               role="tablist"
               aria-label="管理工作區分頁"
-              className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-white border border-[#E7DFD8] shadow-xs w-fit"
+              className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] shadow-2xs w-fit"
             >
               {navItems.map((tab) => {
                 const Icon = tab.icon;
@@ -873,15 +880,16 @@ export function AdminDashboard() {
                     aria-selected={isSelected}
                     disabled={tab.disabled}
                     onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                       isSelected
-                        ? "bg-[#0D0D0D] text-white shadow-xs"
-                        : "text-[#6B6560] hover:text-[#1A1A1A] hover:bg-[#FAF7F5]"
+                        ? "bg-[var(--surface-inverse)] text-white shadow-xs"
+                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
                     }`}
                   >
                     <Icon
+                      aria-hidden="true"
                       className={`w-4 h-4 ${
-                        isSelected ? "text-[#E85D2A]" : "text-[#8C847D]"
+                        isSelected ? "text-[var(--brand-accent)]" : "text-[var(--ink-muted)]"
                       }`}
                     />
                     <span>{tab.label}</span>
@@ -918,25 +926,27 @@ export function AdminDashboard() {
               />
 
               {groups.length === 0 ? (
-                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 text-center space-y-3 shadow-xs">
-                  <div className="flex items-center justify-center gap-2 text-base font-bold text-[#1A1A1A]">
-                    <FolderOpen className="w-5 h-5 text-[#E85D2A]" />
+                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-8 text-center space-y-3 shadow-2xs">
+                  <div className="flex items-center justify-center gap-2 text-base font-bold text-[var(--ink-primary)]">
+                    <FolderOpen className="w-5 h-5 text-[var(--brand-accent)]" aria-hidden="true" />
                     <span>尚未建立任何比賽組別</span>
                   </div>
-                  <button
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="sm"
+                    pill
                     onClick={() => setShowCsvModal(true)}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#E85D2A] hover:bg-[#D14D1D] text-white text-xs font-semibold transition cursor-pointer shadow-sm"
                   >
-                    <Plus className="w-4 h-4" />
-                    匯入新組別 (CSV)
-                  </button>
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>匯入新組別 (CSV)</span>
+                  </Button>
                 </div>
               ) : loadingBundle && !bundle ? (
-                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 space-y-3 animate-pulse">
-                  <div className="h-5 w-44 rounded bg-[#EFEAE6]" />
-                  <div className="h-10 w-full rounded-xl bg-[#FAF7F5]" />
-                  <div className="h-10 w-full rounded-xl bg-[#FAF7F5]" />
+                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
+                  <Skeleton className="h-5 w-44" />
+                  <Skeleton className="h-11 w-full" />
+                  <Skeleton className="h-11 w-full" />
                 </div>
               ) : bundle ? (
                 <CriteriaConfigPanel
@@ -955,10 +965,10 @@ export function AdminDashboard() {
           {activeTab === "bonuses" && (
             <div>
               {loadingBundle && !bundle ? (
-                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 space-y-3 animate-pulse">
-                  <div className="h-5 w-48 rounded bg-[#EFEAE6]" />
-                  <div className="h-14 w-full rounded-xl bg-[#FAF7F5]" />
-                  <div className="h-14 w-full rounded-xl bg-[#FAF7F5]" />
+                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
+                  <Skeleton className="h-5 w-48" />
+                  <Skeleton className="h-14 w-full" />
+                  <Skeleton className="h-14 w-full" />
                 </div>
               ) : bundle ? (
                 <ParticipantBonusPanel
@@ -992,21 +1002,23 @@ export function AdminDashboard() {
           {activeTab === "monitoring" && (
             <div>
               {groups.length === 0 ? (
-                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 text-center space-y-3 shadow-xs">
-                  <div className="text-sm font-bold text-[#1A1A1A]">尚未建立比賽組別</div>
-                  <button
+                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-8 text-center space-y-3 shadow-2xs">
+                  <div className="text-sm font-bold text-[var(--ink-primary)]">尚未建立比賽組別</div>
+                  <Button
                     type="button"
+                    variant="primary"
+                    size="sm"
+                    pill
                     onClick={() => setShowCsvModal(true)}
-                    className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#E85D2A] hover:bg-[#D14D1D] text-white text-xs font-semibold transition cursor-pointer shadow-sm"
                   >
-                    <Plus className="w-4 h-4" />
-                    匯入新組別 (CSV)
-                  </button>
+                    <Plus className="w-4 h-4" aria-hidden="true" />
+                    <span>匯入新組別 (CSV)</span>
+                  </Button>
                 </div>
               ) : loadingBundle && !bundle ? (
-                <div className="bg-white border border-[#E7DFD8] rounded-2xl p-6 space-y-3 animate-pulse">
-                  <div className="h-5 w-52 rounded bg-[#EFEAE6]" />
-                  <div className="h-28 w-full rounded-xl bg-[#FAF7F5]" />
+                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
+                  <Skeleton className="h-5 w-52" />
+                  <Skeleton className="h-28 w-full" />
                 </div>
               ) : bundle ? (
                 <MonitoringAndSettlePanel

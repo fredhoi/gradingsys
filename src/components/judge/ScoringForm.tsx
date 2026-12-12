@@ -227,38 +227,37 @@ export function ScoringForm({
 
   return (
     <div
-      className={`min-h-screen flex flex-col pb-36 transition-colors ${
-        darkMode
-          ? "judge-dark bg-[#121212] text-white"
-          : "bg-[#FFFFFF] text-[#111827]"
+      style={{ ["--sticky-header-offset" as string]: "8.5rem" }}
+      className={`min-h-screen flex flex-col pb-36 transition-colors bg-[var(--surface-canvas)] text-[var(--ink-primary)] ${
+        darkMode ? "judge-dark" : ""
       }`}
     >
       {/* =====================================================================
           高辨識度懸浮固定防呆橫幅（規範第四條：sticky top-0 z-50，特大粗體字）
          ===================================================================== */}
-      <header className="sticky top-0 z-50 bg-[#121212] text-white border-b-4 border-[#FFB300] shadow-lg">
-        <div className="max-w-3xl mx-auto px-4 py-3 sm:py-4">
-          <div className="flex items-center justify-between gap-2 mb-2">
+      <header className="sticky top-0 z-50 bg-[#101013] text-white border-b-4 border-[var(--judge-accent)] shadow-lg">
+        <div className="max-w-3xl mx-auto px-4 pt-[calc(0.75rem+env(safe-area-inset-top))] pb-3 sm:py-4">
+          <div className="flex items-center justify-between gap-2 mb-2.5">
             <button
               type="button"
               onClick={onBack}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#242424] hover:bg-[#333333] text-xs sm:text-sm font-semibold text-white transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1.5 min-h-[40px] px-3.5 py-2 rounded-xl bg-white/10 hover:bg-white/15 text-xs sm:text-sm font-semibold text-white transition-colors"
             >
-              <ArrowLeft className="w-4 h-4" />
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
               <span>返回參賽名單</span>
             </button>
 
             <div className="flex items-center gap-2">
-              <span className="px-2.5 py-1 rounded-md bg-[#242424] text-xs font-semibold text-zinc-200">
+              <span className="px-2.5 py-1 rounded-lg bg-white/10 font-mono text-xs font-semibold text-zinc-200">
                 評審：{judgeCode}
               </span>
               {lockedSubmission ? (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-300">
-                  <Lock className="w-3.5 h-3.5" />
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-xs font-bold text-emerald-300">
+                  <Lock className="w-3.5 h-3.5" aria-hidden="true" />
                   已評分 (Locked)
                 </span>
               ) : (
-                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#FFB300]/20 border border-[#FFB300]/50 text-xs font-bold text-[#FFD54F]">
+                <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-amber-400/20 border border-amber-400/50 text-xs font-bold text-amber-300">
                   評分中
                 </span>
               )}
@@ -370,63 +369,37 @@ export function ScoringForm({
             return (
               <div
                 key={criterion.id}
-                className={`rounded-xl border p-4 sm:p-5 transition-colors ${
-                  darkMode
-                    ? isReadOnly
-                      ? "bg-[#1A1A1A] border-[#2E2E2E]"
-                      : errorMsg
-                        ? "bg-[#1E1E1E] border-rose-500/60"
-                        : "bg-[#1E1E1E] border-[#333333]"
-                    : isReadOnly
-                      ? "bg-[#F9FAFB] border-[#E5E7EB]"
-                      : errorMsg
-                        ? "bg-white border-rose-400"
-                        : "bg-white border-[#E5E7EB]"
+                className={`rounded-2xl border p-4 sm:p-5 transition-colors shadow-2xs ${
+                  isReadOnly
+                    ? "bg-[var(--surface-subtle)] border-[var(--border-default)]"
+                    : errorMsg
+                      ? "bg-[var(--surface-elevated)] border-rose-500"
+                      : "bg-[var(--surface-elevated)] border-[var(--border-default)]"
                 }`}
               >
                 <div className="flex items-start justify-between gap-3 mb-3">
                   <div>
-                    <div className="flex items-center gap-2">
-                      <span className="inline-flex items-center justify-center w-6 h-6 rounded-full bg-[#FFB300] text-[#111827] text-xs font-extrabold">
+                    <div className="flex items-center gap-2.5">
+                      <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-[var(--judge-accent)] text-[var(--judge-on-accent)] text-xs font-extrabold shrink-0">
                         {index + 1}
                       </span>
-                      <h3
-                        className={`text-lg font-bold ${
-                          darkMode ? "text-white" : "text-[#111827]"
-                        }`}
-                      >
+                      <h3 className="text-lg font-bold text-[var(--ink-primary)]">
                         {criterion.name}
                       </h3>
                     </div>
-                    <p
-                      className={`text-xs sm:text-sm font-medium mt-1 ${
-                        darkMode ? "text-[#9CA3AF]" : "text-[#6B7280]"
-                      }`}
-                    >
+                    <p className="text-xs sm:text-sm font-medium mt-1 text-[var(--ink-muted)]">
                       統一權重：
-                      <span
-                        className={`font-bold ${
-                          darkMode ? "text-[#FFD54F]" : "text-[#B45309]"
-                        }`}
-                      >
+                      <span className="font-bold text-[var(--brand-accent-ink)]">
                         {Number(criterion.weight)}%
                       </span>
                     </p>
                   </div>
 
                   <div className="text-right shrink-0">
-                    <div
-                      className={`text-xs font-medium ${
-                        darkMode ? "text-[#9CA3AF]" : "text-[#6B7280]"
-                      }`}
-                    >
+                    <div className="text-xs font-medium text-[var(--ink-muted)]">
                       加權貢獻
                     </div>
-                    <div
-                      className={`text-base sm:text-lg font-bold tabular-nums ${
-                        darkMode ? "text-[#FFD54F]" : "text-[#B45309]"
-                      }`}
-                    >
+                    <div className="text-base sm:text-lg font-extrabold tabular-nums text-[var(--brand-accent-ink)]">
                       {contribution !== null ? `${contribution.toFixed(2)} 分` : "--"}
                     </div>
                   </div>
@@ -435,10 +408,10 @@ export function ScoringForm({
                 {criterion.description?.trim() && (
                   <div
                     data-testid={`criterion-description-${criterion.id}`}
-                    className={`mb-3.5 rounded-lg border px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line break-words ${
+                    className={`mb-4 rounded-xl border px-3.5 py-2.5 text-xs sm:text-sm leading-relaxed whitespace-pre-line break-words ${
                       darkMode
-                        ? "bg-[#2C2208]/60 border-[#FFB300]/30 text-amber-100"
-                        : "bg-[#FFFBEB] border-[#FDE68A] text-[#78350F]"
+                        ? "bg-amber-500/12 border-amber-400/30 text-amber-100"
+                        : "bg-amber-50 border-amber-200 text-amber-950"
                     }`}
                   >
                     <span className="font-bold mr-1">評分細則：</span>
@@ -446,20 +419,16 @@ export function ScoringForm({
                   </div>
                 )}
 
-                {/* Numeric Input + Stepper */}
-                <div className="flex items-center gap-2.5 mb-3">
+                {/* Numeric Input + Stepper (>= 48x48px touch targets) */}
+                <div className="flex items-center gap-3 mb-4">
                   <button
                     type="button"
                     onClick={() => handleStep(criterion.id, -1)}
                     disabled={isReadOnly || sliderVal <= 1}
                     aria-label={`${criterion.name} 減 1 分`}
-                    className={`w-12 h-12 rounded-lg border flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 ${
-                      darkMode
-                        ? "border-[#333333] bg-[#242424] hover:bg-[#2E2E2E] text-white"
-                        : "border-[#D1D5DB] bg-[#F9FAFB] hover:bg-[#F3F4F6] text-[#374151]"
-                    }`}
+                    className="w-12 h-12 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-muted)] text-[var(--ink-primary)] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors"
                   >
-                    <Minus className="w-5 h-5" />
+                    <Minus className="w-5 h-5" aria-hidden="true" />
                   </button>
 
                   <div className="relative flex-1">
@@ -475,16 +444,13 @@ export function ScoringForm({
                         handleScoreChange(criterion.id, e.target.value)
                       }
                       aria-label={`${criterion.name} 分數（1 到 100）`}
-                      className={`w-full h-12 rounded-lg border text-center text-2xl font-extrabold tabular-nums focus:outline-none focus:ring-2 ${
+                      aria-invalid={Boolean(errorMsg)}
+                      className={`w-full h-12 rounded-xl border text-center text-2xl font-extrabold tabular-nums focus:outline-none focus:ring-2 transition-colors ${
                         isReadOnly
-                          ? darkMode
-                            ? "bg-[#242424] border-[#333333] text-[#9CA3AF] cursor-not-allowed"
-                            : "bg-[#F3F4F6] border-[#E5E7EB] text-[#6B7280] cursor-not-allowed"
+                          ? "bg-[var(--surface-muted)] border-[var(--border-default)] text-[var(--ink-muted)] cursor-not-allowed"
                           : errorMsg
-                            ? "bg-white border-rose-400 text-rose-700 focus:ring-rose-500"
-                            : darkMode
-                              ? "bg-[#141414] border-[#3A3A3A] text-white focus:ring-[#FFB300] focus:border-[#FFB300]"
-                              : "bg-white border-[#D1D5DB] text-[#111827] focus:ring-[#FFB300] focus:border-[#FFB300]"
+                            ? "bg-[var(--surface-elevated)] border-rose-500 text-rose-600 focus:ring-rose-500"
+                            : "bg-[var(--surface-elevated)] border-[var(--border-strong)] text-[var(--ink-primary)] focus:ring-[var(--judge-accent)] focus:border-[var(--judge-accent)]"
                       }`}
                     />
                   </div>
@@ -494,18 +460,14 @@ export function ScoringForm({
                     onClick={() => handleStep(criterion.id, 1)}
                     disabled={isReadOnly || sliderVal >= 100}
                     aria-label={`${criterion.name} 加 1 分`}
-                    className={`w-12 h-12 rounded-lg border flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer shrink-0 ${
-                      darkMode
-                        ? "border-[#333333] bg-[#242424] hover:bg-[#2E2E2E] text-white"
-                        : "border-[#D1D5DB] bg-[#F9FAFB] hover:bg-[#F3F4F6] text-[#374151]"
-                    }`}
+                    className="w-12 h-12 rounded-xl border border-[var(--border-strong)] bg-[var(--surface-subtle)] hover:bg-[var(--surface-muted)] text-[var(--ink-primary)] flex items-center justify-center disabled:opacity-40 disabled:cursor-not-allowed shrink-0 transition-colors"
                   >
-                    <Plus className="w-5 h-5" />
+                    <Plus className="w-5 h-5" aria-hidden="true" />
                   </button>
                 </div>
 
                 {/* Touch-friendly Slider */}
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <input
                     type="range"
                     min={1}
@@ -519,11 +481,7 @@ export function ScoringForm({
                     aria-label={`${criterion.name} 滑桿`}
                     className="judge-slider w-full"
                   />
-                  <div
-                    className={`flex justify-between text-[11px] font-medium px-0.5 ${
-                      darkMode ? "text-[#9CA3AF]" : "text-[#6B7280]"
-                    }`}
-                  >
+                  <div className="flex justify-between text-xs font-medium px-0.5 text-[var(--ink-muted)]">
                     <span>1 分</span>
                     <span>50 分</span>
                     <span>100 分</span>
@@ -531,8 +489,11 @@ export function ScoringForm({
                 </div>
 
                 {errorMsg && !isReadOnly && (
-                  <div className="mt-2 flex items-center gap-1.5 text-xs font-semibold text-rose-600">
-                    <AlertCircle className="w-3.5 h-3.5 shrink-0" />
+                  <div
+                    role="alert"
+                    className="mt-2.5 flex items-center gap-1.5 text-xs font-semibold text-rose-600"
+                  >
+                    <AlertCircle className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                     <span>{errorMsg}</span>
                   </div>
                 )}
@@ -543,34 +504,20 @@ export function ScoringForm({
       </main>
 
       {/* Fixed Bottom Total & Submit Bar */}
-      <footer
-        className={`fixed bottom-0 inset-x-0 z-40 backdrop-blur-md border-t shadow-[0_-4px_20px_rgba(15,23,42,0.08)] ${
-          darkMode
-            ? "bg-[#181818]/95 border-[#333333]"
-            : "bg-white/95 border-[#E5E7EB]"
-        }`}
-      >
+      <footer className="fixed bottom-0 inset-x-0 z-40 bg-[var(--surface-elevated)]/95 backdrop-blur-md border-t border-[var(--border-default)] shadow-[0_-4px_24px_rgba(13,13,15,0.08)]">
         <div className="max-w-3xl mx-auto px-4 pt-3.5 pb-[calc(0.875rem+env(safe-area-inset-bottom))] flex items-center justify-between gap-4">
           <div aria-live="polite">
-            <div
-              className={`text-xs font-semibold ${
-                darkMode ? "text-[#9CA3AF]" : "text-[#6B7280]"
-              }`}
-            >
+            <div className="text-xs font-semibold text-[var(--ink-muted)]">
               即時加權總分
             </div>
-            <div
-              className={`text-2xl sm:text-3xl font-extrabold tabular-nums ${
-                darkMode ? "text-[#FFD54F]" : "text-[#B45309]"
-              }`}
-            >
+            <div className="text-2xl sm:text-3xl font-extrabold tabular-nums text-[var(--brand-accent-ink)]">
               {engineResult ? `${engineResult.weightedTotal.toFixed(2)} 分` : "--"}
             </div>
           </div>
 
           {lockedSubmission ? (
-            <div className="inline-flex items-center gap-2 px-5 h-12 rounded-xl bg-emerald-100 text-emerald-800 font-bold text-sm sm:text-base border border-emerald-300">
-              <Lock className="w-4 h-4" />
+            <div className="inline-flex items-center gap-2 px-5 h-12 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-sm sm:text-base border border-emerald-300">
+              <Lock className="w-4 h-4" aria-hidden="true" />
               <span>已評分鎖定</span>
             </div>
           ) : (
@@ -585,16 +532,16 @@ export function ScoringForm({
                 !engineResult ||
                 checkingStatus
               }
-              className="h-12 px-6 sm:px-8 rounded-xl bg-[#FFB300] hover:bg-[#FFA000] active:bg-[#F59E0B] text-[#111827] font-bold text-base flex items-center justify-center gap-2 shadow-sm disabled:bg-gray-200 disabled:text-gray-400 disabled:cursor-not-allowed transition-colors cursor-pointer"
+              className="h-12 px-6 sm:px-8 rounded-xl bg-[var(--judge-accent)] hover:bg-[var(--judge-accent-hover)] text-[var(--judge-on-accent)] font-bold text-base flex items-center justify-center gap-2 shadow-sm disabled:opacity-45 disabled:cursor-not-allowed transition-colors"
             >
-              <Send className="w-4 h-4" />
+              <Send className="w-4 h-4" aria-hidden="true" />
               <span>{checkingStatus ? "檢查組別狀態..." : "確認送出"}</span>
             </button>
           )}
         </div>
       </footer>
 
-      {/* Two-step Confirmation Modal */}
+      {/* Two-step Confirmation Modal (with Dark Mode Parity) */}
       <ConfirmSubmitModal
         open={modalOpen}
         isSubmitting={isSubmitting}
@@ -604,6 +551,7 @@ export function ScoringForm({
         judgeCode={judgeCode}
         scoreLines={modalLines}
         weightedTotal={engineResult?.weightedTotal ?? 0}
+        darkMode={darkMode}
         onCancel={() => {
           if (!isSubmitting) setModalOpen(false);
         }}

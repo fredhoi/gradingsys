@@ -1,8 +1,11 @@
 "use client";
 
 import React from "react";
-import { AlertTriangle, Lock, X, Loader2, CheckCircle2 } from "lucide-react";
+import { AlertTriangle, Lock, X, CheckCircle2 } from "lucide-react";
 import type { CompetitionGroupRow, ParticipantRow } from "@/types/database";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Alert } from "@/components/ui/Alert";
 
 export interface ConfirmCriterionLine {
   name: string;
@@ -19,6 +22,7 @@ interface ConfirmSubmitModalProps {
   judgeCode: string;
   scoreLines: ConfirmCriterionLine[];
   weightedTotal: number;
+  darkMode?: boolean;
   onCancel: () => void;
   onConfirm: () => void;
 }
@@ -32,149 +36,169 @@ export function ConfirmSubmitModal({
   judgeCode,
   scoreLines,
   weightedTotal,
+  darkMode = false,
   onCancel,
   onConfirm,
 }: ConfirmSubmitModalProps) {
-  if (!open) return null;
-
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/65 backdrop-blur-xs p-0 sm:p-4"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="confirm-modal-title"
+    <Modal
+      open={open}
+      onClose={onCancel}
+      closeDisabled={isSubmitting}
+      titleId="confirm-modal-title"
+      maxWidthClass="sm:max-w-lg"
+      mobileBottomSheet
+      darkMode={darkMode}
     >
-      <div className="w-full sm:max-w-lg bg-white rounded-t-3xl sm:rounded-2xl shadow-2xl border border-[#E5E7EB] overflow-hidden max-h-[92vh] flex flex-col">
-        {/* Header (Amber-Gold Brand Bar) */}
-        <div className="flex items-center justify-between px-5 py-4 bg-[#FFB300] text-[#111827]">
-          <div className="flex items-center gap-2.5">
-            <Lock className="w-5 h-5 text-[#111827]" />
-            <h2 id="confirm-modal-title" className="text-lg font-extrabold">
-              確認送出並鎖定評分
-            </h2>
+      {/* Header (Stage Amber-Gold Bar) */}
+      <div className="flex items-center justify-between px-5 py-4 bg-[var(--judge-accent)] text-[var(--judge-on-accent)]">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <Lock className="w-5 h-5 shrink-0" aria-hidden="true" />
+          <h2 id="confirm-modal-title" className="text-lg font-extrabold truncate">
+            確認送出並鎖定評分
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onCancel}
+          disabled={isSubmitting}
+          aria-label="關閉確認視窗"
+          className="w-10 h-10 rounded-xl flex items-center justify-center text-[var(--judge-on-accent)]/80 hover:text-[var(--judge-on-accent)] hover:bg-black/10 disabled:opacity-50 transition-colors"
+        >
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      {/* Body */}
+      <div className="p-5 overflow-y-auto space-y-4">
+        {/* Group & Participant Summary */}
+        <div className="rounded-2xl bg-[var(--surface-subtle)] border border-[var(--border-default)] p-4 space-y-2">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--ink-muted)]">
+            <span>比賽組別</span>
+            <span className="font-mono">評審：{judgeCode}</span>
           </div>
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isSubmitting}
-            aria-label="關閉確認視窗"
-            className="p-1.5 rounded-lg text-[#111827]/75 hover:text-[#111827] hover:bg-black/10 disabled:opacity-50 cursor-pointer"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="text-lg font-extrabold text-[var(--brand-accent-ink)]">
+            {group.group_name}
+          </div>
+          <div className="pt-2.5 border-t border-[var(--border-default)]">
+            <div className="text-xs font-semibold text-[var(--ink-muted)]">
+              參賽者姓名 / 班級
+            </div>
+            <div className="text-base font-bold text-[var(--ink-primary)] mt-0.5">
+              {participant.participant_code} － {participant.name_or_class}
+            </div>
+            <div className="text-sm text-[var(--ink-secondary)] mt-0.5">
+              表演項目：{participant.performance_item}
+            </div>
+          </div>
         </div>
 
-        {/* Body */}
-        <div className="p-5 overflow-y-auto space-y-4">
-          {/* Group & Participant Summary */}
-          <div className="rounded-xl bg-[#F9FAFB] border border-[#E5E7EB] p-4 space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold text-[#6B7280]">
-              <span>比賽組別</span>
-              <span>評審：{judgeCode}</span>
-            </div>
-            <div className="text-lg font-bold text-[#B45309]">
-              {group.group_name}
-            </div>
-            <div className="pt-2 border-t border-[#E5E7EB]">
-              <div className="text-xs font-semibold text-[#6B7280]">
-                參賽者姓名 / 班級
-              </div>
-              <div className="text-base font-bold text-[#111827] mt-0.5">
-                {participant.participant_code} － {participant.name_or_class}
-              </div>
-              <div className="text-sm text-[#4B5563] mt-0.5">
-                表演項目：{participant.performance_item}
-              </div>
-            </div>
+        {/* Score Breakdown */}
+        <div>
+          <div className="text-xs font-semibold uppercase tracking-wider text-[var(--ink-muted)] mb-2">
+            各單項分數明細
           </div>
-
-          {/* Score Breakdown */}
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-[#6B7280] mb-2">
-              各單項分數明細
-            </div>
-            <div className="divide-y divide-[#F3F4F6] rounded-xl border border-[#E5E7EB] overflow-hidden">
-              {scoreLines.map((line) => {
-                const contribution = (line.score * line.weight) / 100;
-                return (
-                  <div
-                    key={line.name}
-                    className="flex items-center justify-between px-4 py-3 bg-white"
-                  >
-                    <div>
-                      <div className="font-semibold text-[#111827] text-sm">
-                        {line.name}
-                      </div>
-                      <div className="text-xs text-[#6B7280]">
-                        權重 {line.weight}% · 加權貢獻 {contribution.toFixed(2)} 分
-                      </div>
+          <div className="divide-y divide-[var(--border-subtle)] rounded-2xl border border-[var(--border-default)] overflow-hidden">
+            {scoreLines.map((line) => {
+              const contribution = (line.score * line.weight) / 100;
+              return (
+                <div
+                  key={line.name}
+                  className="flex items-center justify-between px-4 py-3 bg-[var(--surface-elevated)]"
+                >
+                  <div>
+                    <div className="font-semibold text-[var(--ink-primary)] text-sm">
+                      {line.name}
                     </div>
-                    <div className="text-xl font-bold text-[#111827] tabular-nums">
-                      {line.score}
-                      <span className="text-xs font-normal text-[#6B7280] ml-1">
-                        分
-                      </span>
+                    <div className="text-xs text-[var(--ink-muted)]">
+                      權重 {line.weight}% · 加權貢獻 {contribution.toFixed(2)} 分
                     </div>
                   </div>
-                );
-              })}
-            </div>
+                  <div className="text-xl font-extrabold text-[var(--ink-primary)] tabular-nums">
+                    {line.score}
+                    <span className="text-xs font-medium text-[var(--ink-muted)] ml-1">
+                      分
+                    </span>
+                  </div>
+                </div>
+              );
+            })}
           </div>
-
-          {/* Weighted Total */}
-          <div className="flex items-center justify-between rounded-xl bg-[#FEF3C7] border border-[#FDE68A] px-4 py-3.5">
-            <span className="text-sm font-bold text-[#92400E]">加權總分</span>
-            <span className="text-2xl font-extrabold text-[#B45309] tabular-nums">
-              {weightedTotal.toFixed(2)} 分
-            </span>
-          </div>
-
-          {/* Irreversible Lock Warning */}
-          <div className="flex items-start gap-2.5 rounded-xl bg-[#FFFBEB] border border-[#FDE68A] px-3.5 py-3 text-xs text-[#92400E]">
-            <AlertTriangle className="w-4 h-4 text-[#D97706] shrink-0 mt-0.5" />
-            <p className="leading-relaxed font-medium">
-              請再次核對以上組別、參賽者與分數。點擊「確認鎖定送出」後，該筆評分將立即鎖定，
-              <strong>無法修改或重新提交</strong>。
-            </p>
-          </div>
-
-          {submitError && (
-            <div className="rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2.5 text-sm font-medium text-rose-700">
-              {submitError}
-            </div>
-          )}
         </div>
 
-        {/* Footer */}
-        <div className="px-5 py-4 bg-[#F9FAFB] border-t border-[#E5E7EB] flex gap-3">
-          <button
-            type="button"
-            onClick={onCancel}
-            disabled={isSubmitting}
-            className="flex-1 h-12 rounded-xl border border-[#D1D5DB] bg-white hover:bg-[#F3F4F6] text-[#374151] font-bold text-sm disabled:opacity-50 cursor-pointer"
+        {/* Weighted Total */}
+        <div
+          className={`flex items-center justify-between rounded-2xl border px-4 py-3.5 ${
+            darkMode
+              ? "bg-amber-500/15 border-amber-400/35"
+              : "bg-amber-50 border-amber-200"
+          }`}
+        >
+          <span
+            className={`text-sm font-bold ${
+              darkMode ? "text-amber-200" : "text-amber-900"
+            }`}
           >
-            返回修改
-          </button>
-          <button
-            type="button"
-            onClick={onConfirm}
-            disabled={isSubmitting}
-            className="flex-[1.5] h-12 rounded-xl bg-[#FFB300] hover:bg-[#FFA000] active:bg-[#F59E0B] text-[#111827] font-bold text-sm flex items-center justify-center gap-2 shadow-sm disabled:opacity-60 cursor-pointer"
+            加權總分
+          </span>
+          <span
+            className={`text-2xl font-extrabold tabular-nums ${
+              darkMode ? "text-amber-300" : "text-amber-800"
+            }`}
           >
-            {isSubmitting ? (
-              <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>送出鎖定中...</span>
-              </>
-            ) : (
-              <>
-                <CheckCircle2 className="w-4 h-4" />
-                <span>確認鎖定送出</span>
-              </>
-            )}
-          </button>
+            {weightedTotal.toFixed(2)} 分
+          </span>
         </div>
+
+        {/* Irreversible Lock Warning */}
+        <div
+          className={`flex items-start gap-2.5 rounded-2xl border px-3.5 py-3 text-xs leading-relaxed ${
+            darkMode
+              ? "bg-amber-500/10 border-amber-400/30 text-amber-100"
+              : "bg-amber-50/80 border-amber-200 text-amber-900"
+          }`}
+        >
+          <AlertTriangle
+            className={`w-4 h-4 shrink-0 mt-0.5 ${
+              darkMode ? "text-amber-300" : "text-amber-600"
+            }`}
+            aria-hidden="true"
+          />
+          <p className="font-medium">
+            請再次核對以上組別、參賽者與分數。點擊「確認鎖定送出」後，該筆評分將立即鎖定，
+            <strong>無法修改或重新提交</strong>。
+          </p>
+        </div>
+
+        {submitError && <Alert variant="danger">{submitError}</Alert>}
       </div>
-    </div>
+
+      {/* Footer with Safe Area */}
+      <div className="px-5 pt-4 pb-[calc(1rem+env(safe-area-inset-bottom))] bg-[var(--surface-subtle)] border-t border-[var(--border-default)] flex gap-3">
+        <Button
+          type="button"
+          variant="secondary"
+          size="lg"
+          onClick={onCancel}
+          disabled={isSubmitting}
+          className="flex-1 text-sm"
+        >
+          返回修改
+        </Button>
+        <Button
+          type="button"
+          variant="judge"
+          size="lg"
+          loading={isSubmitting}
+          onClick={onConfirm}
+          className="flex-[1.5] text-sm font-bold"
+        >
+          {!isSubmitting && (
+            <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+          )}
+          <span>{isSubmitting ? "送出鎖定中..." : "確認鎖定送出"}</span>
+        </Button>
+      </div>
+    </Modal>
   );
 }

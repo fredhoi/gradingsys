@@ -1,8 +1,11 @@
 "use client";
 
 import React, { useState } from "react";
-import { KeyRound, Star, ArrowRight, Sparkles } from "lucide-react";
+import Link from "next/link";
+import { KeyRound, Star, ArrowRight, Sparkles, ArrowLeft } from "lucide-react";
 import { isSupabaseConfigured } from "./judgeClient";
+import { Button } from "@/components/ui/Button";
+import { Alert } from "@/components/ui/Alert";
 
 interface JudgeEntryGateProps {
   initialCode?: string;
@@ -11,7 +14,10 @@ interface JudgeEntryGateProps {
 
 const QUICK_CODES = ["Judge-01", "Judge-02", "Judge-03"];
 
-export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProps) {
+export function JudgeEntryGate({
+  initialCode = "",
+  onEnter,
+}: JudgeEntryGateProps) {
   const [code, setCode] = useState(initialCode);
   const [error, setError] = useState("");
   const supabaseReady = isSupabaseConfigured();
@@ -28,40 +34,58 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
   };
 
   return (
-    <div className="min-h-screen flex flex-col justify-center px-4 py-8 bg-gradient-to-b from-white via-[#FFFDF5] to-[#FEF3C7] text-[#111827]">
-      <div className="w-full max-w-md mx-auto">
-        <div className="text-center mb-6">
-          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[#FFB300] shadow-md shadow-[#FFB300]/30 mb-4">
-            <Star className="w-7 h-7 text-[#111827] fill-[#111827]" />
+    <div className="min-h-screen flex flex-col justify-center px-4 py-10 bg-[radial-gradient(ellipse_at_top,_#FFFBEB_0%,_var(--surface-canvas)_70%)] text-[var(--ink-primary)]">
+      <div className="w-full max-w-md mx-auto space-y-5">
+        <div>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] transition-colors py-1"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" aria-hidden="true" />
+            <span>返回首頁入口</span>
+          </Link>
+        </div>
+
+        <div className="text-center space-y-2.5">
+          <div className="inline-flex items-center justify-center w-14 h-14 rounded-2xl bg-[var(--judge-accent)] shadow-md shadow-amber-500/25">
+            <Star
+              className="w-7 h-7 text-[var(--judge-on-accent)] fill-current"
+              aria-hidden="true"
+            />
           </div>
-          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[#111827]">
+          <h1 className="text-2xl sm:text-3xl font-extrabold tracking-tight text-[var(--ink-primary)]">
             才藝比賽評審端
           </h1>
-          <p className="mt-2 text-sm text-[#6B7280]">
+          <p className="text-sm text-[var(--ink-secondary)] leading-relaxed">
             請輸入您的專屬評審代碼，或透過管理員發送的專屬連結進入評分。
           </p>
         </div>
 
-        <div className="bg-white text-[#111827] rounded-2xl shadow-lg p-6 border border-[#E5E7EB]">
+        <div className="bg-[var(--surface-elevated)] text-[var(--ink-primary)] rounded-3xl shadow-xl p-6 border border-[var(--border-default)] space-y-5">
           {!supabaseReady && (
-            <div className="mb-4 flex items-center gap-2 rounded-xl bg-[#FEF3C7] border border-[#FDE68A] px-3 py-2.5 text-xs font-medium text-[#92400E]">
-              <Sparkles className="w-4 h-4 text-[#D97706] shrink-0" />
-              <span>
-                Demo 模式：未偵測到 Supabase 設定，評分資料將安全暫存於本機瀏覽器。
+            <Alert variant="warning">
+              <span className="inline-flex items-start gap-1.5">
+                <Sparkles className="w-3.5 h-3.5 shrink-0 mt-0.5" aria-hidden="true" />
+                <span>
+                  Demo 模式：未偵測到 Supabase 設定，評分資料將安全暫存於本機瀏覽器。
+                </span>
               </span>
-            </div>
+            </Alert>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          <form onSubmit={handleSubmit} className="space-y-4" noValidate>
             <div>
               <label
                 htmlFor="judge-code-input"
-                className="block text-sm font-semibold text-[#374151] mb-1.5"
+                className="block text-sm font-semibold text-[var(--ink-primary)] mb-1.5"
               >
                 評審代碼（Access Code）
               </label>
               <div className="relative">
-                <KeyRound className="w-5 h-5 text-[#9CA3AF] absolute left-3.5 top-1/2 -translate-y-1/2" />
+                <KeyRound
+                  className="w-5 h-5 text-[var(--ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                  aria-hidden="true"
+                />
                 <input
                   id="judge-code-input"
                   type="text"
@@ -70,29 +94,39 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
                     setCode(e.target.value);
                     if (error) setError("");
                   }}
+                  aria-invalid={Boolean(error)}
+                  aria-describedby={error ? "judge-code-error" : undefined}
                   placeholder="例如：Judge-01"
                   autoComplete="off"
                   autoCapitalize="characters"
-                  className="w-full h-12 pl-11 pr-4 rounded-xl border border-[#D1D5DB] text-base font-semibold text-[#111827] placeholder:text-[#9CA3AF] focus:outline-none focus:ring-2 focus:ring-[#FFB300] focus:border-[#FFB300]"
+                  className="w-full min-h-[48px] pl-11 pr-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-strong)] text-base font-semibold text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--judge-accent)] focus:border-[var(--judge-accent)] transition-colors"
                 />
               </div>
               {error && (
-                <p className="mt-1.5 text-xs font-medium text-rose-600">{error}</p>
+                <p
+                  id="judge-code-error"
+                  role="alert"
+                  className="mt-1.5 text-xs font-semibold text-rose-700"
+                >
+                  {error}
+                </p>
               )}
             </div>
 
-            <button
+            <Button
               type="submit"
-              className="w-full h-12 rounded-xl bg-[#FFB300] hover:bg-[#FFA000] active:bg-[#F59E0B] text-[#111827] font-bold text-base flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+              variant="judge"
+              size="lg"
+              className="w-full font-bold"
             >
               <span>進入評分系統</span>
-              <ArrowRight className="w-5 h-5" />
-            </button>
+              <ArrowRight className="w-5 h-5" aria-hidden="true" />
+            </Button>
           </form>
 
           {!supabaseReady && (
-            <div className="mt-5 pt-4 border-t border-[#F3F4F6]">
-              <p className="text-xs font-medium text-[#6B7280] mb-2">
+            <div className="pt-4 border-t border-[var(--border-subtle)] space-y-2.5">
+              <p className="text-xs font-semibold text-[var(--ink-muted)]">
                 快速體驗評審身分：
               </p>
               <div className="flex flex-wrap gap-2">
@@ -101,7 +135,7 @@ export function JudgeEntryGate({ initialCode = "", onEnter }: JudgeEntryGateProp
                     key={preset}
                     type="button"
                     onClick={() => onEnter(preset)}
-                    className="px-3.5 py-1.5 rounded-full bg-[#F3F4F6] hover:bg-[#FEF3C7] hover:text-[#92400E] text-xs font-semibold text-[#374151] border border-[#E5E7EB] transition-colors cursor-pointer"
+                    className="min-h-[44px] px-4 py-2 rounded-full bg-[var(--surface-subtle)] hover:bg-[var(--judge-accent-soft)] hover:text-[var(--judge-accent-ink)] text-xs font-bold font-mono text-[var(--ink-primary)] border border-[var(--border-default)] transition-colors"
                   >
                     {preset}
                   </button>

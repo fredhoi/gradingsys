@@ -1,44 +1,45 @@
-@import "tailwindcss";
-
-/* Touch-friendly range slider styling (Ratings & Reviews Amber-Gold accent) */
+/* Touch-friendly range slider styling driven by 3-layer Design Tokens */
 .judge-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 10px;
   border-radius: 9999px;
-  background: #e5e7eb;
+  background: var(--slider-track);
   outline: none;
+  touch-action: pan-y;
 }
 
 .judge-slider:focus-visible {
-  outline: 2px solid #ffb300;
-  outline-offset: 4px;
-}
-
-.judge-dark .judge-slider {
-  background: #333333;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 6px;
 }
 
 .judge-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 9999px;
-  background: #ffb300;
-  border: 3px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.28);
+  background: var(--slider-thumb-bg);
+  border: 3px solid var(--slider-thumb-border);
+  box-shadow: 0 2px 8px rgba(13, 13, 15, 0.28);
   cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-standard);
+}
+
+.judge-slider:not(:disabled):active::-webkit-slider-thumb {
+  transform: scale(1.08);
 }
 
 .judge-slider::-moz-range-thumb {
-  width: 28px;
-  height: 28px;
+  width: 32px;
+  height: 32px;
   border-radius: 9999px;
-  background: #ffb300;
-  border: 3px solid #ffffff;
-  box-shadow: 0 2px 6px rgba(17, 24, 39, 0.28);
+  background: var(--slider-thumb-bg);
+  border: 3px solid var(--slider-thumb-border);
+  box-shadow: 0 2px 8px rgba(13, 13, 15, 0.28);
   cursor: pointer;
+  transition: transform var(--duration-fast) var(--ease-standard);
 }
 
 .judge-slider:disabled::-webkit-slider-thumb {

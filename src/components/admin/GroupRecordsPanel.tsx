@@ -62,7 +62,7 @@ const STATUS_BADGE: Record<
   },
   settled: {
     label: "已結算",
-    className: "bg-[#FFEDD5] text-[#C2410C] border-[#E85D2A]/30",
+    className: "bg-[var(--brand-accent-soft)] text-[var(--brand-accent-ink)] border-[#E85D2A]/30",
     icon: <Lock className="w-3 h-3" />,
   },
 };
@@ -250,18 +250,18 @@ export function GroupRecordsPanel({
   };
 
   return (
-    <section className="bg-white border border-[#E7DFD8] rounded-2xl overflow-hidden">
-      <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#E7DFD8] bg-white/90">
+    <section className="bg-white border border-[var(--border-default)] rounded-2xl overflow-hidden">
+      <div className="px-5 py-4 flex flex-wrap items-center justify-between gap-3 border-b border-[var(--border-default)] bg-white/90">
         <div className="flex items-center gap-2.5">
-          <FolderKanban className="w-5 h-5 text-[#E85D2A]" />
+          <FolderKanban className="w-5 h-5 text-[var(--brand-accent)]" />
           <div>
             <div className="flex items-center gap-2">
-              <h2 className="text-base font-bold text-[#1A1A1A]">組別紀錄管理</h2>
-              <span className="px-2 py-0.5 rounded-full bg-[#EFEAE6] border border-[#DDD3CA] text-[11px] font-semibold text-[#4A4540]">
+              <h2 className="text-base font-bold text-[var(--ink-primary)]">組別紀錄管理</h2>
+              <span className="px-2 py-0.5 rounded-full bg-[var(--surface-muted)] border border-[var(--border-strong)] text-[11px] font-semibold text-[var(--ink-secondary)]">
                 共 {summaries.length} 個組別
               </span>
             </div>
-            <p className="text-xs text-[#6B6560]">
+            <p className="text-xs text-[var(--ink-muted)]">
               切換組別、拖曳調整順序、狀態管理與紀錄重設
             </p>
           </div>
@@ -272,7 +272,7 @@ export function GroupRecordsPanel({
             type="button"
             disabled={refreshing || loading}
             onClick={handleRefresh}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] disabled:opacity-50 text-xs font-semibold text-[#2D2926] transition"
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--border-default)] disabled:opacity-50 text-xs font-semibold text-[var(--ink-primary)] transition"
           >
             <RefreshCw
               className={`w-3.5 h-3.5 ${refreshing || loading ? "animate-spin" : ""}`}
@@ -282,7 +282,7 @@ export function GroupRecordsPanel({
           <button
             type="button"
             onClick={() => setCollapsed((prev) => !prev)}
-            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] text-xs font-semibold text-[#4A4540] transition"
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[var(--surface-muted)] hover:bg-[var(--border-default)] text-xs font-semibold text-[var(--ink-secondary)] transition"
           >
             {collapsed ? (
               <>
@@ -307,13 +307,13 @@ export function GroupRecordsPanel({
             </div>
           )}
           {summaries.length === 0 ? (
-            <div className="p-6 text-center rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] text-xs text-[#6B6560]">
+            <div className="p-6 text-center rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-default)] text-xs text-[var(--ink-muted)]">
               目前資料庫尚無任何組別紀錄。
             </div>
           ) : (
-            <div className="overflow-x-auto border border-[#E7DFD8] rounded-xl bg-[#FAF7F5]">
+            <div className="overflow-x-auto border border-[var(--border-default)] rounded-xl bg-[var(--surface-subtle)]">
               <table className="w-full text-left text-xs">
-                <thead className="bg-white text-[#4A4540] border-b border-[#E7DFD8]">
+                <thead className="bg-white text-[var(--ink-secondary)] border-b border-[var(--border-default)]">
                   <tr>
                     <th className="px-3.5 py-3 font-semibold whitespace-nowrap">
                       出場序號
@@ -339,7 +339,7 @@ export function GroupRecordsPanel({
                     </th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-800/80">
+                <tbody className="divide-y divide-[var(--border-default)]">
                   {summaries.map((item, idx) => {
                     const { group } = item;
                     const isSelected = group.id === selectedGroupId;
@@ -375,7 +375,7 @@ export function GroupRecordsPanel({
                             ? "opacity-45 ring-2 ring-indigo-400 bg-indigo-950/50"
                             : isSelected
                               ? "bg-indigo-950/35 hover:bg-indigo-950/45"
-                              : "hover:bg-[#FAF7F5]"
+                              : "hover:bg-[var(--surface-subtle)]"
                         } ${dropShadowClass}`}
                       >
                         <td
@@ -384,7 +384,7 @@ export function GroupRecordsPanel({
                         >
                           <div className="inline-flex items-center gap-1.5">
                             <span
-                              className={`inline-flex items-center justify-center p-1 rounded-md text-[#6B6560] hover:text-[#1A1A1A] transition ${
+                              className={`inline-flex items-center justify-center p-1 rounded-md text-[var(--ink-muted)] hover:text-[var(--ink-primary)] transition ${
                                 summaries.length > 1 && !reordering
                                   ? "cursor-grab active:cursor-grabbing"
                                   : "opacity-30 cursor-not-allowed"
@@ -394,7 +394,7 @@ export function GroupRecordsPanel({
                             >
                               <GripVertical className="w-4 h-4" />
                             </span>
-                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[#EFEAE6] border border-[#DDD3CA] font-mono font-bold text-[11px] text-amber-700">
+                            <span className="inline-flex items-center px-2 py-0.5 rounded-md bg-[var(--surface-muted)] border border-[var(--border-strong)] font-mono font-bold text-[11px] text-amber-700">
                               第 {idx + 1} 組
                             </span>
                             <div className="inline-flex items-center gap-0.5">
@@ -404,7 +404,7 @@ export function GroupRecordsPanel({
                                 onClick={() => void handleMove(idx, -1)}
                                 aria-label={`上移 ${group.group_name}`}
                                 title="上移（提前出場順序）"
-                                className="p-1 rounded-md bg-[#EFEAE6] hover:bg-[#E7DFD8] disabled:opacity-30 disabled:cursor-not-allowed text-[#2D2926] transition"
+                                className="p-1 rounded-md bg-[var(--surface-muted)] hover:bg-[var(--border-default)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--ink-primary)] transition"
                               >
                                 <ArrowUp className="w-3.5 h-3.5" />
                               </button>
@@ -416,7 +416,7 @@ export function GroupRecordsPanel({
                                 onClick={() => void handleMove(idx, 1)}
                                 aria-label={`下移 ${group.group_name}`}
                                 title="下移（延後出場順序）"
-                                className="p-1 rounded-md bg-[#EFEAE6] hover:bg-[#E7DFD8] disabled:opacity-30 disabled:cursor-not-allowed text-[#2D2926] transition"
+                                className="p-1 rounded-md bg-[var(--surface-muted)] hover:bg-[var(--border-default)] disabled:opacity-30 disabled:cursor-not-allowed text-[var(--ink-primary)] transition"
                               >
                                 <ArrowDown className="w-3.5 h-3.5" />
                               </button>
@@ -425,29 +425,29 @@ export function GroupRecordsPanel({
                         </td>
                         <td className="px-4 py-3">
                           <div className="flex items-center gap-2">
-                            <span className="font-bold text-sm text-[#1A1A1A]">
+                            <span className="font-bold text-sm text-[var(--ink-primary)]">
                               {group.group_name}
                             </span>
                             {isSelected && (
-                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/40 text-[#C2410C] text-[10px] font-bold">
+                              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-indigo-500/20 border border-indigo-400/40 text-[var(--brand-accent-ink)] text-[10px] font-bold">
                                 <CheckCircle2 className="w-3 h-3" />
                                 目前操作
                               </span>
                             )}
                           </div>
                         </td>
-                        <td className="px-3.5 py-3 text-[#6B6560] font-mono whitespace-nowrap">
+                        <td className="px-3.5 py-3 text-[var(--ink-muted)] font-mono whitespace-nowrap">
                           {formatDateTime(group.created_at)}
                         </td>
-                        <td className="px-3.5 py-3 text-center font-mono font-semibold text-[#2D2926] whitespace-nowrap">
+                        <td className="px-3.5 py-3 text-center font-mono font-semibold text-[var(--ink-primary)] whitespace-nowrap">
                           {item.participantCount} 隊
                         </td>
-                        <td className="px-3.5 py-3 text-center font-mono font-semibold text-[#2D2926] whitespace-nowrap">
+                        <td className="px-3.5 py-3 text-center font-mono font-semibold text-[var(--ink-primary)] whitespace-nowrap">
                           {item.judgeSeatCount} 位
                         </td>
                         <td className="px-3.5 py-3 text-center whitespace-nowrap">
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[#E7DFD8] font-mono text-[#2D2926]">
-                            <Users className="w-3 h-3 text-emerald-400" />
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white border border-[var(--border-default)] font-mono text-[var(--ink-primary)]">
+                            <Users className="w-3 h-3 text-emerald-600" aria-hidden="true" />
                             {item.completedJudgeCount} / {item.judgeSeatCount} 位
                           </span>
                         </td>
@@ -468,7 +468,7 @@ export function GroupRecordsPanel({
                               <button
                                 type="button"
                                 onClick={() => onSelectGroup(group.id)}
-                                className="px-2.5 py-1.5 rounded-lg bg-[#E85D2A]/20 hover:bg-[#E85D2A]/40 border border-[#E85D2A]/30 text-indigo-200 text-[11px] font-semibold transition"
+                                className="px-2.5 py-1.5 rounded-lg bg-[var(--brand-accent-soft)] hover:bg-orange-200 border border-orange-200 text-[var(--brand-accent-ink)] text-xs font-semibold transition-colors"
                               >
                                 切換檢視
                               </button>
@@ -483,7 +483,7 @@ export function GroupRecordsPanel({
                                   nameInput: group.group_name,
                                 })
                               }
-                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EFEAE6] hover:bg-[#E7DFD8] border border-[#DDD3CA] text-[#2D2926] text-[11px] font-semibold transition"
+                              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--border-default)] border border-[var(--border-strong)] text-[var(--ink-primary)] text-[11px] font-semibold transition"
                               title="編輯組別名稱"
                             >
                               <Pencil className="w-3 h-3" />
@@ -524,7 +524,7 @@ export function GroupRecordsPanel({
                                 onClick={() =>
                                   openModal({ type: "unlock", summary: item })
                                 }
-                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#FFEDD5] hover:bg-[#D14D1D]/30 border border-[#E85D2A]/30 text-indigo-200 text-[11px] font-semibold transition"
+                                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--brand-accent-soft)] hover:bg-orange-200 border border-orange-200 text-[var(--brand-accent-ink)] text-xs font-semibold transition-colors"
                                 title="解除結算狀態並恢復評分"
                               >
                                 <Unlock className="w-3 h-3" />
@@ -579,7 +579,7 @@ export function GroupRecordsPanel({
           description={
             <>
               確定要永久刪除組別{" "}
-              <strong className="text-[#1A1A1A]">
+              <strong className="text-[var(--ink-primary)]">
                 「{pendingAction.summary.group.group_name}」
               </strong>{" "}
               嗎？
@@ -602,7 +602,7 @@ export function GroupRecordsPanel({
           description={
             <>
               確定要清空組別{" "}
-              <strong className="text-[#1A1A1A]">
+              <strong className="text-[var(--ink-primary)]">
                 「{pendingAction.summary.group.group_name}」
               </strong>{" "}
               的所有評分紀錄嗎？
@@ -625,7 +625,7 @@ export function GroupRecordsPanel({
           description={
             <>
               確定要解除組別{" "}
-              <strong className="text-[#1A1A1A]">
+              <strong className="text-[var(--ink-primary)]">
                 「{pendingAction.summary.group.group_name}」
               </strong>{" "}
               的結算鎖定嗎？
@@ -648,7 +648,7 @@ export function GroupRecordsPanel({
           description={
             <>
               確定要將組別{" "}
-              <strong className="text-[#1A1A1A]">
+              <strong className="text-[var(--ink-primary)]">
                 「{pendingAction.summary.group.group_name}」
               </strong>{" "}
               切換為「開放評分中」嗎？
@@ -672,7 +672,7 @@ export function GroupRecordsPanel({
             pendingAction.summary.submittedScoreCount > 0 ? (
               <>
                 組別{" "}
-                <strong className="text-[#1A1A1A]">
+                <strong className="text-[var(--ink-primary)]">
                   「{pendingAction.summary.group.group_name}」
                 </strong>{" "}
                 目前已有{" "}
@@ -684,7 +684,7 @@ export function GroupRecordsPanel({
             ) : (
               <>
                 確定要取消組別{" "}
-                <strong className="text-[#1A1A1A]">
+                <strong className="text-[var(--ink-primary)]">
                   「{pendingAction.summary.group.group_name}」
                 </strong>{" "}
                 的開放評分並退回「準備中」嗎？
@@ -712,7 +712,7 @@ export function GroupRecordsPanel({
           description={
             <>
               請輸入組別{" "}
-              <strong className="text-[#1A1A1A]">
+              <strong className="text-[var(--ink-primary)]">
                 「{pendingAction.summary.group.group_name}」
               </strong>{" "}
               的新名稱並確認儲存：

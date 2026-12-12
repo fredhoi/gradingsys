@@ -13,6 +13,9 @@ import {
   Wand2,
 } from "lucide-react";
 import type { CsvParticipantInput } from "./supabaseAdminClient";
+import { Modal } from "@/components/ui/Modal";
+import { Button } from "@/components/ui/Button";
+import { Alert } from "@/components/ui/Alert";
 
 interface CsvImportModalProps {
   existingGroupNames: string[];
@@ -255,209 +258,239 @@ export function CsvImportModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="w-full max-w-2xl bg-white border border-[#DDD3CA] rounded-2xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-        <div className="px-6 py-4 border-b border-[#E7DFD8] flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
-            <FileSpreadsheet className="w-5 h-5 text-[#E85D2A]" />
-            <h2 className="text-base font-bold text-[#1A1A1A]">
-              匯入新比賽組別 (CSV 彈性欄位建檔)
-            </h2>
-          </div>
-          <button
-            type="button"
-            onClick={onClose}
-            className="p-1.5 rounded-lg text-[#6B6560] hover:text-[#1A1A1A] hover:bg-[#EFEAE6] transition"
+    <Modal
+      open
+      onClose={onClose}
+      closeDisabled={submitting}
+      titleId="csv-import-modal-title"
+      maxWidthClass="sm:max-w-2xl"
+    >
+      <div className="px-6 py-4 border-b border-[var(--border-default)] bg-[var(--surface-subtle)] flex items-center justify-between gap-3">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <FileSpreadsheet
+            className="w-5 h-5 text-[var(--brand-accent)] shrink-0"
+            aria-hidden="true"
+          />
+          <h2
+            id="csv-import-modal-title"
+            className="text-base font-bold text-[var(--ink-primary)] truncate"
           >
-            <X className="w-5 h-5" />
-          </button>
+            匯入新比賽組別 (CSV 彈性欄位建檔)
+          </h2>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          disabled={submitting}
+          aria-label="關閉視窗"
+          className="w-9 h-9 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-muted)] disabled:opacity-50 transition-colors"
+        >
+          <X className="w-5 h-5" aria-hidden="true" />
+        </button>
+      </div>
+
+      <form onSubmit={handleConfirmCreate} className="p-6 space-y-5 overflow-y-auto">
+        <div className="flex items-start gap-2.5 p-3.5 rounded-2xl bg-[var(--brand-accent-soft)] border border-orange-200 text-[var(--brand-accent-ink)] text-xs leading-relaxed">
+          <ShieldAlert
+            className="w-4 h-4 text-[var(--brand-accent)] shrink-0 mt-0.5"
+            aria-hidden="true"
+          />
+          <div>
+            <p className="font-bold">多組別資料隔離與歷史永久保存</p>
+            <p className="mt-0.5 opacity-90">
+              每次上傳 CSV 皆會建立獨立的組別 ID（groupId），絕對不會覆蓋或刪除任何既有組別的評分明細與結算報表。
+            </p>
+          </div>
         </div>
 
-        <form onSubmit={handleConfirmCreate} className="p-6 space-y-5 overflow-y-auto">
-          <div className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FFF5EE] border border-[#E85D2A]/30 text-indigo-200 text-xs">
-            <ShieldAlert className="w-4 h-4 text-[#E85D2A] shrink-0 mt-0.5" />
-            <div>
-              <p className="font-semibold">多組別資料隔離與歷史永久保存</p>
-              <p className="text-[#C2410C]/80 mt-0.5">
-                每次上傳 CSV 皆會建立獨立的組別 ID（groupId），絕對不會覆蓋或刪除任何既有組別的評分明細與結算報表。
-              </p>
-            </div>
-          </div>
+        <div>
+          <label
+            htmlFor="csv-group-name"
+            className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1.5"
+          >
+            1. 比賽組別名稱（Group Name）<span className="text-rose-600">*</span>
+          </label>
+          <input
+            id="csv-group-name"
+            type="text"
+            required
+            value={groupName}
+            onChange={(e) => setGroupName(e.target.value)}
+            placeholder="例如：2026 高中部歌唱組、國中組熱舞賽"
+            className="w-full min-h-[44px] px-3.5 py-2.5 bg-[var(--surface-subtle)] border border-[var(--border-strong)] rounded-xl text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
+          />
+        </div>
 
-          <div>
-            <label className="block text-xs font-semibold text-[#4A4540] mb-1.5">
-              1. 比賽組別名稱（Group Name）<span className="text-rose-400">*</span>
-            </label>
-            <input
-              type="text"
-              required
-              value={groupName}
-              onChange={(e) => setGroupName(e.target.value)}
-              placeholder="例如：2026 高中部歌唱組、國中組熱舞賽"
-              className="w-full px-3.5 py-2.5 bg-[#FAF7F5] border border-[#DDD3CA] rounded-xl text-sm text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
-            />
-          </div>
-
-          <div className="space-y-2">
-            <div className="flex items-center justify-between">
-              <label className="text-xs font-semibold text-[#4A4540]">
-                2. 上傳參賽者名單 (.csv) <span className="text-rose-400">*</span>
-              </label>
-              <button
-                type="button"
-                onClick={handleDownloadSampleCsv}
-                className="inline-flex items-center gap-1.5 text-xs font-medium text-[#E85D2A] hover:text-[#C2410C] transition"
-              >
-                <Download className="w-3.5 h-3.5" />
-                下載標準範例 CSV
-              </button>
-            </div>
-
-            <label className="flex flex-col items-center justify-center border-2 border-dashed border-[#DDD3CA] hover:border-indigo-500 rounded-xl p-6 bg-[#FAF7F5] cursor-pointer transition">
-              <Upload className="w-7 h-7 text-[#6B6560] mb-2" />
-              <span className="text-sm font-medium text-[#2D2926]">
-                {fileName ? `已選擇：${fileName}` : "點擊選擇 .csv 檔案"}
-              </span>
-              <span className="text-xs text-[#8C847D] mt-1">
-                支援任意欄位名稱與 1 欄、2 欄或 3 欄以上格式，上傳後可自由對應欄位
-              </span>
-              <input
-                type="file"
-                accept=".csv,text/csv"
-                onChange={handleFileChange}
-                className="hidden"
-              />
-            </label>
-          </div>
-
-          {headers.length > 0 && (
-            <div className="p-4 rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] space-y-3">
-              <div className="flex items-center gap-2 text-xs font-semibold text-sky-700">
-                <Wand2 className="w-4 h-4" />
-                <span>3. 欄位對應設定（已自動配對，可依需求自由調整）</span>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
-                    參賽編號
-                  </label>
-                  <select
-                    value={String(codeCol)}
-                    onChange={(e) => setCodeCol(parseSelectValue(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-[#DDD3CA] text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
-                  >
-                    <option value="auto">自動產生序號（01, 02...）</option>
-                    {headers.map((h, idx) => (
-                      <option key={`code-${idx}`} value={String(idx)}>
-                        第 {idx + 1} 欄：{h}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
-                    姓名/班級
-                  </label>
-                  <select
-                    value={String(nameCol)}
-                    onChange={(e) => setNameCol(parseSelectValue(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-[#DDD3CA] text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
-                  >
-                    <option value="none">留空（預設填入 &quot;-&quot;）</option>
-                    {headers.map((h, idx) => (
-                      <option key={`name-${idx}`} value={String(idx)}>
-                        第 {idx + 1} 欄：{h}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                <div>
-                  <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
-                    表演項目
-                  </label>
-                  <select
-                    value={String(itemCol)}
-                    onChange={(e) => setItemCol(parseSelectValue(e.target.value))}
-                    className="w-full px-2.5 py-2 rounded-lg bg-white border border-[#DDD3CA] text-xs text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
-                  >
-                    <option value="none">留空（預設填入 &quot;-&quot;）</option>
-                    {headers.map((h, idx) => (
-                      <option key={`item-${idx}`} value={String(idx)}>
-                        第 {idx + 1} 欄：{h}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {duplicateCodeWarning && (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-800 text-xs">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-amber-400" />
-              <span>{duplicateCodeWarning}</span>
-            </div>
-          )}
-
-          {parseError && (
-            <div className="flex items-start gap-2 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-700 text-xs">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{parseError}</span>
-            </div>
-          )}
-
-          {participants.length > 0 && (
-            <div className="space-y-2">
-              <div className="flex items-center gap-2 text-xs font-semibold text-emerald-400">
-                <CheckCircle2 className="w-4 h-4" />
-                已成功解析 {participants.length} 位參賽者名單預覽
-              </div>
-              <div className="max-h-48 overflow-y-auto border border-[#E7DFD8] rounded-xl bg-[#FAF7F5]">
-                <table className="w-full text-left text-xs">
-                  <thead className="bg-white text-[#6B6560] sticky top-0">
-                    <tr>
-                      <th className="px-3 py-2">參賽編號</th>
-                      <th className="px-3 py-2">姓名/班級</th>
-                      <th className="px-3 py-2">表演項目</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-slate-800/80 text-[#2D2926]">
-                    {participants.map((p) => (
-                      <tr key={p.participant_code}>
-                        <td className="px-3 py-2 font-mono font-semibold text-[#C2410C]">
-                          {p.participant_code}
-                        </td>
-                        <td className="px-3 py-2">{p.name_or_class}</td>
-                        <td className="px-3 py-2">{p.performance_item}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            </div>
-          )}
-
-          <div className="flex items-center justify-end gap-3 pt-2 border-t border-[#E7DFD8]">
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-[var(--ink-secondary)]">
+              2. 上傳參賽者名單 (.csv) <span className="text-rose-600">*</span>
+            </span>
             <button
               type="button"
-              onClick={onClose}
-              className="px-4 py-2 rounded-xl bg-[#EFEAE6] hover:bg-[#E7DFD8] text-[#4A4540] text-xs font-semibold transition"
+              onClick={handleDownloadSampleCsv}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--brand-accent)] hover:text-[var(--brand-accent-hover)] transition-colors"
             >
-              取消
-            </button>
-            <button
-              type="submit"
-              disabled={submitting || participants.length === 0 || !groupName.trim()}
-              className="px-5 py-2 rounded-xl bg-[#E85D2A] hover:bg-[#D14D1D] disabled:opacity-50 text-white text-xs font-semibold transition shadow"
-            >
-              {submitting ? "建檔中..." : "確認建立獨立組別"}
+              <Download className="w-3.5 h-3.5" aria-hidden="true" />
+              下載標準範例 CSV
             </button>
           </div>
-        </form>
-      </div>
-    </div>
+
+          <label className="flex flex-col items-center justify-center border-2 border-dashed border-[var(--border-strong)] hover:border-[var(--brand-accent)] rounded-2xl p-6 bg-[var(--surface-subtle)] cursor-pointer transition-colors">
+            <Upload
+              className="w-7 h-7 text-[var(--ink-muted)] mb-2"
+              aria-hidden="true"
+            />
+            <span className="text-sm font-semibold text-[var(--ink-primary)]">
+              {fileName ? `已選擇：${fileName}` : "點擊選擇 .csv 檔案"}
+            </span>
+            <span className="text-xs text-[var(--ink-muted)] mt-1 text-center">
+              支援任意欄位名稱與 1 欄、2 欄或 3 欄以上格式，上傳後可自由對應欄位
+            </span>
+            <input
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleFileChange}
+              className="hidden"
+            />
+          </label>
+        </div>
+
+        {headers.length > 0 && (
+          <div className="p-4 rounded-2xl bg-[var(--surface-subtle)] border border-[var(--border-default)] space-y-3">
+            <div className="flex items-center gap-2 text-xs font-bold text-sky-700">
+              <Wand2 className="w-4 h-4" aria-hidden="true" />
+              <span>3. 欄位對應設定（已自動配對，可依需求自由調整）</span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div>
+                <label
+                  htmlFor="csv-map-code"
+                  className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1"
+                >
+                  參賽編號
+                </label>
+                <select
+                  id="csv-map-code"
+                  value={String(codeCol)}
+                  onChange={(e) => setCodeCol(parseSelectValue(e.target.value))}
+                  className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-strong)] text-xs text-[var(--ink-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
+                >
+                  <option value="auto">自動產生序號（01, 02...）</option>
+                  {headers.map((h, idx) => (
+                    <option key={`code-${idx}`} value={String(idx)}>
+                      第 {idx + 1} 欄：{h}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="csv-map-name"
+                  className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1"
+                >
+                  姓名/班級
+                </label>
+                <select
+                  id="csv-map-name"
+                  value={String(nameCol)}
+                  onChange={(e) => setNameCol(parseSelectValue(e.target.value))}
+                  className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-strong)] text-xs text-[var(--ink-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
+                >
+                  <option value="none">留空（預設填入 &quot;-&quot;）</option>
+                  {headers.map((h, idx) => (
+                    <option key={`name-${idx}`} value={String(idx)}>
+                      第 {idx + 1} 欄：{h}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="csv-map-item"
+                  className="block text-xs font-semibold text-[var(--ink-secondary)] mb-1"
+                >
+                  表演項目
+                </label>
+                <select
+                  id="csv-map-item"
+                  value={String(itemCol)}
+                  onChange={(e) => setItemCol(parseSelectValue(e.target.value))}
+                  className="w-full min-h-[40px] px-2.5 py-2 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-strong)] text-xs text-[var(--ink-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
+                >
+                  <option value="none">留空（預設填入 &quot;-&quot;）</option>
+                  {headers.map((h, idx) => (
+                    <option key={`item-${idx}`} value={String(idx)}>
+                      第 {idx + 1} 欄：{h}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {duplicateCodeWarning && (
+          <Alert variant="warning">{duplicateCodeWarning}</Alert>
+        )}
+
+        {parseError && <Alert variant="danger">{parseError}</Alert>}
+
+        {participants.length > 0 && (
+          <div className="space-y-2">
+            <div className="flex items-center gap-2 text-xs font-bold text-emerald-700">
+              <CheckCircle2 className="w-4 h-4" aria-hidden="true" />
+              已成功解析 {participants.length} 位參賽者名單預覽
+            </div>
+            <div className="max-h-48 overflow-y-auto border border-[var(--border-default)] rounded-xl bg-[var(--surface-subtle)]">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[var(--surface-elevated)] text-[var(--ink-muted)] border-b border-[var(--border-default)] sticky top-0">
+                  <tr>
+                    <th className="px-3 py-2 font-semibold">參賽編號</th>
+                    <th className="px-3 py-2 font-semibold">姓名/班級</th>
+                    <th className="px-3 py-2 font-semibold">表演項目</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--border-default)] text-[var(--ink-primary)]">
+                  {participants.map((p) => (
+                    <tr key={p.participant_code}>
+                      <td className="px-3 py-2 font-mono font-bold text-[var(--brand-accent-ink)]">
+                        {p.participant_code}
+                      </td>
+                      <td className="px-3 py-2">{p.name_or_class}</td>
+                      <td className="px-3 py-2">{p.performance_item}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-3 pt-3 border-t border-[var(--border-default)]">
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onClose}
+            disabled={submitting}
+          >
+            取消
+          </Button>
+          <Button
+            type="submit"
+            variant="primary"
+            size="sm"
+            loading={submitting}
+            disabled={participants.length === 0 || !groupName.trim()}
+          >
+            {submitting ? "建檔中..." : "確認建立獨立組別"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
   );
 }

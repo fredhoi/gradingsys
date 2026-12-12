@@ -1,0 +1,172 @@
+/* ============================================================================
+   Three-Layer Design Token System (Primitive -> Semantic -> Component)
+   Refined Stage Editorial Theme for Multi-Group Talent Competition Scoring
+   ============================================================================ */
+
+:root {
+  /* --------------------------------------------------------------------------
+     1. Primitive Tokens
+     -------------------------------------------------------------------------- */
+  --palette-white: #ffffff;
+  --palette-obsidian-950: #0d0d0f;
+  --palette-obsidian-900: #141418;
+  --palette-obsidian-800: #1e1e24;
+  --palette-obsidian-700: #2c2c34;
+
+  --palette-stone-50: #faf8f6;
+  --palette-stone-100: #f3eee9;
+  --palette-stone-200: #e7dfd8;
+  --palette-stone-300: #d6cbc1;
+  --palette-stone-500: #6b645e;
+  --palette-stone-600: #524c47;
+  --palette-stone-800: #292522;
+  --palette-stone-900: #1a1816;
+
+  --palette-vermilion-50: #fff4ef;
+  --palette-vermilion-100: #ffe4d6;
+  --palette-vermilion-200: #ffc5a8;
+  --palette-vermilion-500: #e85d2a;
+  --palette-vermilion-600: #cf4c1c;
+  --palette-vermilion-700: #a93b13;
+
+  --palette-amber-50: #fffbeb;
+  --palette-amber-100: #fef3c7;
+  --palette-amber-200: #fde68a;
+  --palette-amber-300: #ffd54f;
+  --palette-amber-400: #ffb300;
+  --palette-amber-500: #e69d00;
+  --palette-amber-700: #92400e;
+  --palette-amber-800: #78350f;
+
+  --palette-emerald-50: #ecfdf5;
+  --palette-emerald-200: #a7f3d0;
+  --palette-emerald-600: #059669;
+  --palette-emerald-700: #047857;
+  --palette-emerald-800: #065f46;
+
+  --palette-rose-50: #fff1f2;
+  --palette-rose-200: #fecdd3;
+  --palette-rose-600: #e11d48;
+  --palette-rose-700: #be123c;
+  --palette-rose-800: #9f1239;
+
+  --palette-sky-50: #f0f9ff;
+  --palette-sky-200: #bae6fd;
+  --palette-sky-700: #0369a1;
+
+  /* --------------------------------------------------------------------------
+     2. Semantic Tokens (Default / Portal & Admin Light)
+     -------------------------------------------------------------------------- */
+  --surface-canvas: var(--palette-stone-100);
+  --surface-elevated: var(--palette-white);
+  --surface-subtle: var(--palette-stone-50);
+  --surface-muted: #ebe4dd;
+  --surface-inverse: var(--palette-obsidian-950);
+
+  --ink-primary: var(--palette-stone-900);
+  --ink-secondary: var(--palette-stone-600);
+  --ink-muted: var(--palette-stone-500);
+  --ink-inverse: var(--palette-white);
+
+  --border-default: var(--palette-stone-200);
+  --border-strong: var(--palette-stone-300);
+  --border-subtle: #f1ebe5;
+
+  --brand-accent: var(--palette-vermilion-500);
+  --brand-accent-hover: var(--palette-vermilion-600);
+  --brand-accent-soft: var(--palette-vermilion-100);
+  --brand-accent-ink: var(--palette-vermilion-700);
+  --brand-on-accent: var(--palette-white);
+
+  --judge-accent: var(--palette-amber-400);
+  --judge-accent-hover: var(--palette-amber-500);
+  --judge-accent-soft: var(--palette-amber-100);
+  --judge-accent-ink: var(--palette-amber-700);
+  --judge-on-accent: var(--palette-obsidian-950);
+
+  --focus-ring: var(--brand-accent);
+  --modal-scrim: rgba(13, 13, 15, 0.58);
+
+  /* --------------------------------------------------------------------------
+     3. Component & Motion Tokens
+     -------------------------------------------------------------------------- */
+  --sticky-header-offset: 5.5rem;
+  --duration-fast: 150ms;
+  --duration-base: 220ms;
+  --ease-standard: cubic-bezier(0.2, 0, 0, 1);
+
+  --slider-track: #e5e7eb;
+  --slider-thumb-bg: var(--palette-amber-400);
+  --slider-thumb-border: var(--palette-white);
+}
+
+/* Admin Scope */
+[data-theme="admin"] {
+  --surface-canvas: var(--palette-stone-100);
+  --surface-elevated: var(--palette-white);
+  --surface-subtle: var(--palette-stone-50);
+  --surface-muted: #ebe4dd;
+  --surface-inverse: var(--palette-obsidian-950);
+  --focus-ring: var(--palette-vermilion-500);
+  --sticky-header-offset: 6rem;
+}
+
+/* Judge Light Scope */
+[data-theme="judge"] {
+  --surface-canvas: #f8f7f4;
+  --surface-elevated: var(--palette-white);
+  --surface-subtle: #f3f2ee;
+  --surface-muted: #e8e5de;
+  --surface-inverse: var(--palette-obsidian-950);
+
+  --ink-primary: #111827;
+  --ink-secondary: #374151;
+  --ink-muted: #525866;
+  --ink-inverse: var(--palette-white);
+
+  --border-default: #e5e3dc;
+  --border-strong: #d1cec4;
+  --border-subtle: #f0eee8;
+
+  --brand-accent: var(--palette-amber-400);
+  --brand-accent-hover: var(--palette-amber-500);
+  --brand-accent-soft: var(--palette-amber-100);
+  --brand-accent-ink: var(--palette-amber-700);
+  --brand-on-accent: var(--palette-obsidian-950);
+
+  --focus-ring: var(--palette-amber-400);
+  --sticky-header-offset: 5rem;
+}
+
+/* Judge OLED Dark Scope (High Contrast >= 4.5:1) */
+.judge-dark {
+  --surface-canvas: #0e0e10;
+  --surface-elevated: #18181c;
+  --surface-subtle: #202026;
+  --surface-muted: #27272f;
+  --surface-inverse: #09090b;
+
+  --ink-primary: #f4f4f6;
+  --ink-secondary: #d4d4dc;
+  --ink-muted: #a1a1b0;
+  --ink-inverse: #0e0e10;
+
+  --border-default: #2e2e38;
+  --border-strong: #3f3f4d;
+  --border-subtle: #24242c;
+
+  --brand-accent: var(--palette-amber-400);
+  --brand-accent-hover: var(--palette-amber-300);
+  --brand-accent-soft: rgba(255, 179, 0, 0.16);
+  --brand-accent-ink: var(--palette-amber-300);
+  --brand-on-accent: #0e0e10;
+
+  --judge-accent-soft: rgba(255, 179, 0, 0.16);
+  --judge-accent-ink: var(--palette-amber-300);
+
+  --focus-ring: var(--palette-amber-300);
+  --modal-scrim: rgba(0, 0, 0, 0.76);
+  --slider-track: #32323d;
+  --slider-thumb-bg: var(--palette-amber-400);
+  --slider-thumb-border: #18181c;
+}

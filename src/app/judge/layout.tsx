@@ -10,12 +10,15 @@ export const metadata: Metadata = {
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
+  viewportFit: "cover",
 };
 
 export default function JudgeLayout({ children }: { children: ReactNode }) {
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 antialiased selection:bg-indigo-100 selection:text-indigo-900">
+    <div
+      data-theme="judge"
+      className="min-h-screen bg-[var(--surface-canvas)] text-[var(--ink-primary)] antialiased selection:bg-amber-100 selection:text-amber-950"
+    >
       {children}
     </div>
   );

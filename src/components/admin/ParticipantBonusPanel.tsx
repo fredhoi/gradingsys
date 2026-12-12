@@ -392,36 +392,36 @@ export function ParticipantBonusPanel({
   };
 
   return (
-    <section className="bg-white border border-[#E7DFD8] rounded-2xl p-5 space-y-4">
+    <section className="bg-white border border-[var(--border-default)] rounded-2xl p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2.5">
-          <Award className="w-5 h-5 text-amber-400" />
+          <Award className="w-5 h-5 text-amber-600" aria-hidden="true" />
           <div>
-            <h2 className="text-base font-bold text-[#1A1A1A]">
+            <h2 className="text-base font-bold text-[var(--ink-primary)]">
               行政加減分與超時懲罰管理（獨立加減，不影響評審權重與單項獎）
             </h2>
-            <p className="text-xs text-[#6B6560]">
+            <p className="text-xs text-[var(--ink-muted)]">
               最終總分 = 評審去極值均分 + 行政加分合計 - 超時懲罰（-5 分）
             </p>
           </div>
         </div>
         {isSettled && (
-          <span className="px-2.5 py-1 rounded-lg bg-[#EFEAE6] text-[#6B6560] text-xs font-semibold">
+          <span className="px-2.5 py-1 rounded-lg bg-[var(--surface-muted)] text-[var(--ink-muted)] text-xs font-semibold">
             組別已結算鎖定
           </span>
         )}
       </div>
 
       {/* 每組獨立「班級參與度」比例加分設定開關與滿分基準 */}
-      <div className="p-4 rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] space-y-3">
+      <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-default)] space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-start gap-2.5">
-            <Users className="w-4 h-4 text-[#E85D2A] shrink-0 mt-0.5" />
+            <Users className="w-4 h-4 text-[var(--brand-accent)] shrink-0 mt-0.5" />
             <div>
-              <div className="text-xs font-bold text-[#1A1A1A]">
+              <div className="text-xs font-bold text-[var(--ink-primary)]">
                 啟用「班級參與度」人數比例加分
               </div>
-              <p className="text-[11px] text-[#6B6560] mt-0.5">
+              <p className="text-[11px] text-[var(--ink-muted)] mt-0.5">
                 公式：（實際出席人數 ÷ 全班人數）× 參與度滿分基準，四捨五入至小數點後兩位（各組獨立設定）
               </p>
             </div>
@@ -435,8 +435,8 @@ export function ParticipantBonusPanel({
             onClick={() => void handleToggleClassParticipation()}
             className={`relative inline-flex h-7 w-12 shrink-0 items-center rounded-full border transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed ${
               enableClassParticipation
-                ? "bg-[#E85D2A] border-[#E85D2A]"
-                : "bg-[#E7DFD8] border-[#DDD3CA]"
+                ? "bg-[var(--brand-accent)] border-[#E85D2A]"
+                : "bg-[#E7DFD8] border-[var(--border-strong)]"
             }`}
           >
             <span
@@ -450,11 +450,11 @@ export function ParticipantBonusPanel({
         {enableClassParticipation && (
           <form
             onSubmit={handleSaveMaxPoints}
-            className="pt-2.5 border-t border-[#E7DFD8] flex flex-wrap items-center gap-2.5"
+            className="pt-2.5 border-t border-[var(--border-default)] flex flex-wrap items-center gap-2.5"
           >
             <label
               htmlFor="class-participation-max-points"
-              className="text-xs font-semibold text-[#4A4540]"
+              className="text-xs font-semibold text-[var(--ink-secondary)]"
             >
               參與度滿分基準：
             </label>
@@ -466,14 +466,14 @@ export function ParticipantBonusPanel({
               disabled={isSettled || savingParticipationConfig}
               value={maxPointsDraft}
               onChange={(e) => setMaxPointsDraft(e.target.value)}
-              className="w-24 px-3 py-1.5 bg-white border border-[#DDD3CA] rounded-lg text-xs font-mono font-bold text-[#1A1A1A] text-right focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
+              className="w-24 px-3 py-1.5 bg-white border border-[var(--border-strong)] rounded-lg text-xs font-mono font-bold text-[var(--ink-primary)] text-right focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
             />
-            <span className="text-xs text-[#6B6560]">分</span>
+            <span className="text-xs text-[var(--ink-muted)]">分</span>
             {!isSettled && (
               <button
                 type="submit"
                 disabled={savingParticipationConfig}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E85D2A] hover:bg-[#D14D1D] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--brand-accent)] hover:bg-[var(--brand-accent-hover)] disabled:opacity-50 text-white text-xs font-semibold transition cursor-pointer"
               >
                 <Save className="w-3.5 h-3.5" />
                 {savingParticipationConfig ? "儲存中..." : "儲存基準"}
@@ -484,7 +484,7 @@ export function ParticipantBonusPanel({
       </div>
 
       {/* 加分項目名稱模板管理區（僅保存名稱，不綁定固定分數） */}
-      <div className="p-4 rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] space-y-3">
+      <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-default)] space-y-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-amber-700">
           <BookmarkPlus className="w-4 h-4" />
           <span>加分項目名稱管理（僅保存名稱，套用至各隊伍時再彈性輸入分數）</span>
@@ -498,7 +498,7 @@ export function ParticipantBonusPanel({
               disabled={savingPreset}
               onChange={(e) => setPresetName(e.target.value)}
               placeholder="新增常用項目名稱"
-              className="flex-1 min-w-[200px] px-3 py-1.5 bg-white border border-[#DDD3CA] rounded-lg text-xs text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
+              className="flex-1 min-w-[200px] px-3 py-1.5 bg-white border border-[var(--border-strong)] rounded-lg text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
             />
             <button
               type="submit"
@@ -512,7 +512,7 @@ export function ParticipantBonusPanel({
         )}
 
         {bonusPresets.length === 0 ? (
-          <p className="text-[11px] text-[#8C847D]">
+          <p className="text-[11px] text-[var(--ink-muted)]">
             尚未保存任何加分項目名稱，請於上方輸入名稱並點擊「保存名稱」。
           </p>
         ) : (
@@ -548,7 +548,7 @@ export function ParticipantBonusPanel({
       )}
 
       {participants.length === 0 ? (
-        <div className="p-4 rounded-xl bg-[#FAF7F5] border border-[#E7DFD8] text-xs text-[#6B6560]">
+        <div className="p-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-default)] text-xs text-[var(--ink-muted)]">
           尚無參賽隊伍資料。
         </div>
       ) : (
@@ -567,20 +567,20 @@ export function ParticipantBonusPanel({
                 className={`p-4 rounded-xl border transition ${
                   p.is_overtime
                     ? "bg-rose-50 border-rose-300"
-                    : "bg-[#FAF7F5] border-[#E7DFD8]"
+                    : "bg-[var(--surface-subtle)] border-[var(--border-default)]"
                 }`}
               >
                 <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
                   {/* 參賽者資訊與即時小計 */}
                   <div className="space-y-1 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold text-sm text-[#C2410C]">
+                      <span className="font-mono font-bold text-sm text-[var(--brand-accent-ink)]">
                         {p.participant_code}
                       </span>
-                      <span className="font-semibold text-sm text-[#1A1A1A]">
+                      <span className="font-semibold text-sm text-[var(--ink-primary)]">
                         {p.name_or_class}
                       </span>
-                      <span className="text-xs text-[#6B6560]">
+                      <span className="text-xs text-[var(--ink-muted)]">
                         （{p.performance_item}）
                       </span>
                       {bonusSum !== 0 && (
@@ -595,7 +595,7 @@ export function ParticipantBonusPanel({
                         </span>
                       )}
                       {(bonusSum !== 0 || p.is_overtime) && (
-                        <span className="text-[11px] font-mono text-[#6B6560]">
+                        <span className="text-[11px] font-mono text-[var(--ink-muted)]">
                           淨調整：{netAdjustment >= 0 ? `+${netAdjustment}` : netAdjustment}
                         </span>
                       )}
@@ -620,7 +620,7 @@ export function ParticipantBonusPanel({
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleRemoveBonus(p, b.id)}
-                                className="text-emerald-400 hover:text-rose-700 transition"
+                                className="text-emerald-700 hover:text-rose-700 transition-colors"
                                 title="移除此加分項目"
                               >
                                 <X className="w-3.5 h-3.5" />
@@ -638,7 +638,7 @@ export function ParticipantBonusPanel({
                       className={`inline-flex items-center gap-2.5 px-3.5 py-2 rounded-xl border text-xs font-bold shrink-0 select-none transition ${
                         p.is_overtime
                           ? "bg-rose-600/25 border-rose-500 text-rose-800"
-                          : "bg-white border-[#DDD3CA] text-[#4A4540] hover:border-slate-500"
+                          : "bg-white border-[var(--border-strong)] text-[var(--ink-secondary)] hover:border-slate-500"
                       } ${isSettled ? "opacity-60 cursor-not-allowed" : "cursor-pointer"}`}
                     >
                       <input
@@ -675,7 +675,7 @@ export function ParticipantBonusPanel({
 
                 {/* 班級參與度計算器（僅在該組別啟用時顯示） */}
                 {enableClassParticipation && (
-                  <div className="mt-3 pt-3 border-t border-[#E7DFD8]">
+                  <div className="mt-3 pt-3 border-t border-[var(--border-default)]">
                     {(() => {
                       const pDraft = getParticipationDraft(p);
                       const totalNum = Number(pDraft.total);
@@ -719,10 +719,10 @@ export function ParticipantBonusPanel({
                           undefined;
 
                       return (
-                        <div className="p-3.5 rounded-xl bg-white border border-[#E7DFD8] space-y-2.5">
+                        <div className="p-3.5 rounded-xl bg-white border border-[var(--border-default)] space-y-2.5">
                           <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2 text-xs font-bold text-[#1A1A1A]">
-                              <Calculator className="w-4 h-4 text-[#E85D2A]" />
+                            <div className="flex items-center gap-2 text-xs font-bold text-[var(--ink-primary)]">
+                              <Calculator className="w-4 h-4 text-[var(--brand-accent)]" />
                               <span>班級參與度計算器</span>
                               {autoFilledFromSibling && (
                                 <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-semibold">
@@ -740,7 +740,7 @@ export function ParticipantBonusPanel({
 
                           <div className="flex flex-wrap items-end gap-2.5">
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
+                              <label className="block text-[11px] font-semibold text-[var(--ink-muted)] mb-1">
                                 全班人數
                               </label>
                               <div className="flex items-center gap-1.5">
@@ -756,14 +756,14 @@ export function ParticipantBonusPanel({
                                     })
                                   }
                                   placeholder="例如：30"
-                                  className="w-24 px-2.5 py-1.5 bg-[#FAF7F5] border border-[#DDD3CA] rounded-lg text-xs font-mono text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
+                                  className="w-24 px-2.5 py-1.5 bg-[var(--surface-subtle)] border border-[var(--border-strong)] rounded-lg text-xs font-mono text-[var(--ink-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
                                 />
                                 {!isSettled && (
                                   <button
                                     type="button"
                                     disabled={busy || !isTotalValid}
                                     onClick={() => void handleSaveClassSizeOnly(p)}
-                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[#EFEAE6] hover:bg-[#E7DFD8] border border-[#DDD3CA] text-[#1A1A1A] text-xs font-semibold disabled:opacity-45 cursor-pointer transition"
+                                    className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-[var(--surface-muted)] hover:bg-[var(--border-default)] border border-[var(--border-strong)] text-[var(--ink-primary)] text-xs font-semibold disabled:opacity-45 cursor-pointer transition"
                                   >
                                     <Save className="w-3.5 h-3.5" />
                                     儲存人數
@@ -773,7 +773,7 @@ export function ParticipantBonusPanel({
                             </div>
 
                             <div>
-                              <label className="block text-[11px] font-semibold text-[#6B6560] mb-1">
+                              <label className="block text-[11px] font-semibold text-[var(--ink-muted)] mb-1">
                                 實際出席人數
                               </label>
                               <input
@@ -788,7 +788,7 @@ export function ParticipantBonusPanel({
                                   })
                                 }
                                 placeholder="例如：28"
-                                className="w-24 px-2.5 py-1.5 bg-[#FAF7F5] border border-[#DDD3CA] rounded-lg text-xs font-mono text-[#1A1A1A] focus:outline-none focus:ring-2 focus:ring-[#E85D2A]"
+                                className="w-24 px-2.5 py-1.5 bg-[var(--surface-subtle)] border border-[var(--border-strong)] rounded-lg text-xs font-mono text-[var(--ink-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--brand-accent)]"
                               />
                             </div>
 
@@ -801,7 +801,7 @@ export function ParticipantBonusPanel({
                                   Boolean(validationMsg)
                                 }
                                 onClick={() => void handleApplyParticipation(p)}
-                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E85D2A] hover:bg-[#D14D1D] disabled:opacity-45 text-white text-xs font-semibold transition cursor-pointer ml-auto"
+                                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[var(--brand-accent)] hover:bg-[var(--brand-accent-hover)] disabled:opacity-45 text-white text-xs font-semibold transition cursor-pointer ml-auto"
                               >
                                 <Calculator className="w-3.5 h-3.5" />
                                 計算並套用加分
@@ -828,11 +828,11 @@ export function ParticipantBonusPanel({
 
                 {/* 點選已保存名稱 + 彈性輸入分數區 */}
                 {!isSettled && (
-                  <div className="mt-3 pt-3 border-t border-[#E7DFD8] flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="mt-3 pt-3 border-t border-[var(--border-default)] flex flex-wrap items-center justify-between gap-2.5">
                     <div className="flex flex-wrap items-center gap-1.5">
                       {bonusPresets.length > 0 ? (
                         <>
-                          <span className="text-[11px] font-semibold text-[#6B6560]">
+                          <span className="text-[11px] font-semibold text-[var(--ink-muted)]">
                             點選帶入項目：
                           </span>
                           {bonusPresets.map((name) => {
@@ -847,8 +847,8 @@ export function ParticipantBonusPanel({
                                 }
                                 className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition disabled:opacity-50 ${
                                   selected
-                                    ? "bg-[#FFEDD5] border-[#E85D2A] text-[#9A3412]"
-                                    : "bg-[#EFEAE6] hover:bg-[#FFEDD5] hover:border-[#E85D2A]/50 border-[#DDD3CA] text-[#2D2926]"
+                                    ? "bg-[var(--brand-accent-soft)] border-[#E85D2A] text-[#9A3412]"
+                                    : "bg-[var(--surface-muted)] hover:bg-[var(--brand-accent-soft)] hover:border-[#E85D2A]/50 border-[var(--border-strong)] text-[var(--ink-primary)]"
                                 }`}
                               >
                                 {name}
@@ -857,7 +857,7 @@ export function ParticipantBonusPanel({
                           })}
                         </>
                       ) : (
-                        <span className="text-[11px] text-[#8C847D]">
+                        <span className="text-[11px] text-[var(--ink-muted)]">
                           可於上方保存常用名稱，或直接手動輸入項目與分數：
                         </span>
                       )}
@@ -878,7 +878,7 @@ export function ParticipantBonusPanel({
                           setDraft(p.id, { name: e.target.value })
                         }
                         placeholder="項目名稱"
-                        className="w-36 px-2.5 py-1 bg-white border border-[#DDD3CA] rounded-lg text-xs text-[#1A1A1A] placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-36 px-2.5 py-1 bg-white border border-[var(--border-strong)] rounded-lg text-xs text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <input
                         ref={(el) => {
@@ -892,7 +892,7 @@ export function ParticipantBonusPanel({
                           setDraft(p.id, { points: e.target.value })
                         }
                         placeholder="加分分數"
-                        className="w-24 px-2.5 py-1 bg-white border border-[#DDD3CA] rounded-lg text-xs text-[#1A1A1A] font-mono placeholder:text-[#8C847D] focus:outline-none focus:ring-2 focus:ring-emerald-500"
+                        className="w-24 px-2.5 py-1 bg-white border border-[var(--border-strong)] rounded-lg text-xs text-[var(--ink-primary)] font-mono placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-emerald-500"
                       />
                       <button
                         type="submit"
@@ -922,7 +922,7 @@ export function ParticipantBonusPanel({
           description={
             <>
               確定要刪除參賽隊伍{" "}
-              <strong className="text-[#1A1A1A]">
+              <strong className="text-[var(--ink-primary)]">
                 {pendingDeleteParticipant.participant_code} —{" "}
                 {pendingDeleteParticipant.name_or_class}
               </strong>
