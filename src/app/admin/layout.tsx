@@ -12,7 +12,7 @@ export default function AdminLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <div className="min-h-screen antialiased bg-slate-950 text-slate-100">
+    <div className="min-h-screen antialiased bg-[#EFEAE6] text-[#1A1A1A]">
       {children}
     </div>
   );

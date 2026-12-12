@@ -531,6 +531,22 @@ export function AdminDashboard() {
     await loadBundle(session, selectedGroupId);
   };
 
+  const selectedGroup =
+    groups.find((g) => g.id === selectedGroupId) ?? bundle?.group ?? null;
+
+  useEffect(() => {
+    if (!hydrated || !session) return;
+    if (groups.length === 0) {
+      setActiveTab("setup");
+      lastAutoTabGroupRef.current = null;
+      return;
+    }
+    if (selectedGroup && lastAutoTabGroupRef.current !== selectedGroup.id) {
+      lastAutoTabGroupRef.current = selectedGroup.id;
+      setActiveTab(selectedGroup.status === "draft" ? "setup" : "monitoring");
+    }
+  }, [hydrated, session, groups.length, selectedGroup]);
+
   if (!hydrated) {
     return (
       <div className="min-h-screen bg-[#EFEAE6] text-[#6B6560] flex items-center justify-center text-sm font-medium">
@@ -542,21 +558,6 @@ export function AdminDashboard() {
   if (!session) {
     return <AdminLoginGate onAuthenticated={setSession} />;
   }
-
-  const selectedGroup =
-    groups.find((g) => g.id === selectedGroupId) ?? bundle?.group ?? null;
-
-  useEffect(() => {
-    if (groups.length === 0) {
-      setActiveTab("setup");
-      lastAutoTabGroupRef.current = null;
-      return;
-    }
-    if (selectedGroup && lastAutoTabGroupRef.current !== selectedGroup.id) {
-      lastAutoTabGroupRef.current = selectedGroup.id;
-      setActiveTab(selectedGroup.status === "draft" ? "setup" : "monitoring");
-    }
-  }, [groups.length, selectedGroup]);
 
   const selectedSummary =
     groupSummaries.find((s) => s.group.id === selectedGroupId) ?? null;
