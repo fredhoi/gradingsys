@@ -87,7 +87,8 @@ export function GroupSwitcherBar({
   const [revertError, setRevertError] = useState<string | null>(null);
 
   return (
-    <header className="bg-[var(--surface-elevated)]/92 border-b border-[var(--border-default)] sticky top-0 z-30 backdrop-blur-md">
+    <>
+      <header className="bg-[var(--surface-elevated)]/92 border-b border-[var(--border-default)] sticky top-0 z-30 backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
         {/* Brand + Compact Status */}
         <div className="flex items-center gap-3 min-w-0">
@@ -210,6 +211,8 @@ export function GroupSwitcherBar({
         </div>
       </div>
 
+      </header>
+
       {confirmRevertOpen && selectedGroup && (
         <AdminConfirmModal
           open
@@ -263,6 +266,6 @@ export function GroupSwitcherBar({
           }}
         />
       )}
-    </header>
+    </>
   );
 }

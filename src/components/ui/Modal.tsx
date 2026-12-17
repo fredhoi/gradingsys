@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 
 export interface ModalProps {
   open: boolean;
@@ -25,6 +26,11 @@ export function Modal({
 }: ModalProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const previousFocusRef = useRef<HTMLElement | null>(null);
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
 
   useEffect(() => {
     if (!open) return;
@@ -60,10 +66,15 @@ export function Modal({
     };
   }, [open, closeDisabled, onClose]);
 
-  if (!open) return null;
+  if (!open || !mounted) return null;
 
-  return (
+  const activeTheme =
+    document.querySelector("[data-theme]")?.getAttribute("data-theme") ??
+    undefined;
+
+  return createPortal(
     <div
+      data-theme={activeTheme}
       className={`fixed inset-0 z-50 flex justify-center backdrop-blur-xs ${
         mobileBottomSheet
           ? "items-end sm:items-center p-0 sm:p-4"
@@ -88,6 +99,7 @@ export function Modal({
       >
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
