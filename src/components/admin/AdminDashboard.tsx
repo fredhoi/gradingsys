@@ -3,18 +3,12 @@
 import React, { useCallback, useEffect, useState } from "react";
 import {
   Activity,
-  AlertCircle,
   Award,
-  ChevronLeft,
-  ChevronRight,
   FolderOpen,
-  LayoutDashboard,
-  ListChecks,
-  LogOut,
+  Layers,
   Plus,
-  Sparkles,
+  Sliders,
   Users,
-  X,
 } from "lucide-react";
 import type {
   AdminBonusItem,
@@ -92,11 +86,10 @@ export function AdminDashboard() {
     useState<RealtimeStatus>("disconnected");
   const [statusUpdating, setStatusUpdating] = useState(false);
   const [showCsvModal, setShowCsvModal] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [activeTab, setActiveTab] = useState<"monitoring" | "bonuses" | "setup">(
-    "monitoring"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "monitoring" | "bonuses" | "criteria" | "groups"
+  >("monitoring");
+  const [manageView, setManageView] = useState<"groups" | "judges">("groups");
   const lastAutoTabGroupRef = React.useRef<string | null>(null);
 
   useEffect(() => {
@@ -540,26 +533,15 @@ export function AdminDashboard() {
   useEffect(() => {
     if (!hydrated || !session) return;
     if (groups.length === 0) {
-      setActiveTab("setup");
+      setActiveTab("groups");
       lastAutoTabGroupRef.current = null;
       return;
     }
     if (selectedGroup && lastAutoTabGroupRef.current !== selectedGroup.id) {
       lastAutoTabGroupRef.current = selectedGroup.id;
-      setActiveTab(selectedGroup.status === "draft" ? "setup" : "monitoring");
+      setActiveTab(selectedGroup.status === "draft" ? "criteria" : "monitoring");
     }
   }, [hydrated, session, groups.length, selectedGroup]);
-
-  useEffect(() => {
-    if (!mobileMenuOpen) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setMobileMenuOpen(false);
-      }
-    };
-    document.addEventListener("keydown", onKeyDown);
-    return () => document.removeEventListener("keydown", onKeyDown);
-  }, [mobileMenuOpen]);
 
   if (!hydrated) {
     return (
@@ -584,8 +566,6 @@ export function AdminDashboard() {
       ? new Set(bundle.submissions.map((s) => s.judge_id)).size
       : (selectedSummary?.submittedJudgeCount ?? 0);
 
-  const activeGroupsCount = groups.filter((g) => g.status === "active").length;
-  const settledGroupsCount = groups.filter((g) => g.status === "settled").length;
   const currentParticipantsCount =
     bundle && bundle.group.id === selectedGroupId
       ? bundle.participants.length
@@ -599,14 +579,14 @@ export function AdminDashboard() {
       : 0;
 
   const navItems: Array<{
-    id: "monitoring" | "bonuses" | "setup";
+    id: "monitoring" | "bonuses" | "criteria" | "groups";
     label: string;
     icon: typeof Activity;
     disabled: boolean;
   }> = [
     {
       id: "monitoring",
-      label: "即時監控與結算",
+      label: "監控與結算",
       icon: Activity,
       disabled: !bundle && groups.length > 0,
     },
@@ -617,296 +597,277 @@ export function AdminDashboard() {
       disabled: !bundle,
     },
     {
-      id: "setup",
-      label: "組別與賽制設定",
-      icon: LayoutDashboard,
+      id: "criteria",
+      label: "評分標準",
+      icon: Sliders,
+      disabled: !bundle && groups.length > 0,
+    },
+    {
+      id: "groups",
+      label: "組別與評審",
+      icon: Layers,
       disabled: false,
     },
   ];
 
-  const handleNavClick = (tabId: "monitoring" | "bonuses" | "setup") => {
-    setActiveTab(tabId);
-    setMobileMenuOpen(false);
-  };
+  return (
+    <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--ink-primary)] flex flex-col">
+      <GroupSwitcherBar
+        session={session}
+        groups={groups}
+        selectedGroupId={selectedGroupId}
+        selectedGroup={selectedGroup}
+        submittedJudgeCount={selectedSubmittedJudgeCount}
+        submittedScoreCount={selectedSubmittedScoreCount}
+        realtimeStatus={realtimeStatus}
+        statusUpdating={statusUpdating}
+        onSelectGroup={setSelectedGroupId}
+        onOpenCsvImport={() => setShowCsvModal(true)}
+        onActivateGroup={() => {
+          void handleActivateGroup();
+        }}
+        onRevertToDraft={() => handleRevertToDraft()}
+        onLogout={handleLogout}
+      />
 
-  const renderSidebarContent = (isMobile = false) => {
-    const collapsed = !isMobile && sidebarCollapsed;
-    return (
-      <div className="flex flex-col h-full justify-between px-3.5 py-5">
-        <div className="space-y-6">
-          {/* Brand Logo */}
-          <div className="flex items-center justify-between gap-2 px-1">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-full bg-[var(--brand-accent)] flex items-center justify-center text-white shrink-0 shadow-lg shadow-[#E85D2A]/30">
-                <Sparkles className="w-5 h-5" aria-hidden="true" />
-              </div>
-              {!collapsed && (
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-white truncate">
-                    才藝評分系統
-                  </div>
-                  <div className="text-[11px] text-zinc-400 truncate">
-                    Admin Console
-                  </div>
-                </div>
-              )}
-            </div>
-            {isMobile ? (
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(false)}
-                aria-label="關閉選單"
-                className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            ) : (
-              <button
-                type="button"
-                onClick={() => setSidebarCollapsed((v) => !v)}
-                aria-label={collapsed ? "展開側欄" : "收合側欄"}
-                className="p-1.5 rounded-full text-zinc-400 hover:text-white hover:bg-zinc-800 cursor-pointer shrink-0"
-              >
-                {collapsed ? (
-                  <ChevronRight className="w-4 h-4" />
-                ) : (
-                  <ChevronLeft className="w-4 h-4" />
-                )}
-              </button>
-            )}
-          </div>
+      <main className="max-w-6xl w-full mx-auto px-4 sm:px-6 py-5 space-y-4">
+        {globalError && <Alert variant="danger">{globalError}</Alert>}
 
-          {/* Primary Pill CTA ("匯入新組別 CSV") */}
-          <button
-            type="button"
-            onClick={() => {
-              setMobileMenuOpen(false);
-              setShowCsvModal(true);
-            }}
-            title="匯入新組別 (CSV)"
-            className={`w-full flex items-center gap-2.5 rounded-full bg-white hover:bg-zinc-100 text-[#0D0D0D] font-semibold text-xs transition shadow-md cursor-pointer ${
-              collapsed ? "justify-center p-2" : "px-3 py-2.5"
-            }`}
+        {/* Unified Compact Navigation + Inline Progress Strip */}
+        <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-3">
+          <div
+            role="tablist"
+            aria-label="管理工作區分頁"
+            className="inline-flex flex-wrap gap-1 p-1 rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] shadow-2xs w-fit"
           >
-            <span className="w-7 h-7 rounded-full bg-[var(--brand-accent)] text-white flex items-center justify-center shrink-0">
-              <Plus className="w-4 h-4" aria-hidden="true" />
-            </span>
-            {!collapsed && <span className="truncate">匯入新組別 (CSV)</span>}
-          </button>
-
-          {/* Navigation Links */}
-          <nav className="space-y-1.5" aria-label="管理端功能導覽">
-            {navItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
+            {navItems.map((tab) => {
+              const Icon = tab.icon;
+              const isSelected = activeTab === tab.id;
               return (
                 <button
-                  key={item.id}
+                  key={tab.id}
                   type="button"
-                  disabled={item.disabled}
-                  onClick={() => handleNavClick(item.id)}
-                  title={item.label}
-                  className={`w-full flex items-center gap-3 rounded-full text-xs font-semibold transition cursor-pointer disabled:opacity-35 disabled:cursor-not-allowed ${
-                    collapsed ? "justify-center p-2.5" : "px-3.5 py-2.5"
-                  } ${
-                    isActive
-                      ? "bg-white text-[#0D0D0D] shadow-sm"
-                      : "text-zinc-400 hover:text-white hover:bg-zinc-900"
+                  role="tab"
+                  aria-selected={isSelected}
+                  disabled={tab.disabled}
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-1.5 min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                    isSelected
+                      ? "bg-[var(--surface-inverse)] text-white shadow-2xs"
+                      : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
                   }`}
                 >
                   <Icon
                     aria-hidden="true"
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive ? "text-[var(--brand-accent)]" : "text-zinc-400"
+                    className={`w-4 h-4 ${
+                      isSelected ? "text-[var(--brand-accent)]" : "text-[var(--ink-muted)]"
                     }`}
                   />
-                  {!collapsed && <span className="truncate">{item.label}</span>}
+                  <span>{tab.label}</span>
                 </button>
               );
             })}
-          </nav>
-        </div>
-
-        {/* Sidebar Footer */}
-        <div className="pt-4 border-t border-zinc-800 space-y-2">
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="登出管理端"
-            className={`w-full flex items-center gap-2.5 rounded-full text-xs font-medium text-zinc-400 hover:text-white hover:bg-zinc-900 transition cursor-pointer ${
-              collapsed ? "justify-center p-2.5" : "px-3.5 py-2.5"
-            }`}
-          >
-            <LogOut className="w-4 h-4 shrink-0 text-[#E85D2A]" />
-            {!collapsed && <span>登出管理端</span>}
-          </button>
-        </div>
-      </div>
-    );
-  };
-
-  return (
-    <div className="min-h-screen bg-[var(--surface-canvas)] text-[var(--ink-primary)] flex">
-      {/* Desktop Collapsible Obsidian Sidebar */}
-      <aside
-        className={`hidden lg:flex flex-col shrink-0 bg-[var(--surface-inverse)] text-white sticky top-0 h-screen transition-[width] duration-200 z-40 ${
-          sidebarCollapsed ? "w-20" : "w-64"
-        }`}
-      >
-        {renderSidebarContent(false)}
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileMenuOpen && (
-        <div className="fixed inset-0 z-50 lg:hidden flex" role="dialog" aria-modal="true" aria-label="管理端導覽選單">
-          <div
-            className="fixed inset-0 bg-black/55 backdrop-blur-xs"
-            onClick={() => setMobileMenuOpen(false)}
-          />
-          <aside className="relative w-64 max-w-[82vw] bg-[var(--surface-inverse)] text-white h-full shadow-2xl z-10">
-            {renderSidebarContent(true)}
-          </aside>
-        </div>
-      )}
-
-      {/* Main Warm Ivory Workspace */}
-      <div className="flex-1 min-w-0 flex flex-col">
-        <GroupSwitcherBar
-          session={session}
-          groups={groups}
-          selectedGroupId={selectedGroupId}
-          selectedGroup={selectedGroup}
-          submittedJudgeCount={selectedSubmittedJudgeCount}
-          submittedScoreCount={selectedSubmittedScoreCount}
-          realtimeStatus={realtimeStatus}
-          statusUpdating={statusUpdating}
-          onSelectGroup={setSelectedGroupId}
-          onOpenCsvImport={() => setShowCsvModal(true)}
-          onActivateGroup={() => {
-            void handleActivateGroup();
-          }}
-          onRevertToDraft={() => handleRevertToDraft()}
-          onLogout={handleLogout}
-          onOpenMobileMenu={() => setMobileMenuOpen(true)}
-        />
-
-        <main className="max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 space-y-5">
-          {globalError && <Alert variant="danger">{globalError}</Alert>}
-
-          {/* KPI Summary Strip + 3-Tab Workspace Switcher */}
-          <div className="flex flex-col gap-3.5">
-            <section
-              aria-label="比賽總覽指標"
-              className="grid grid-cols-2 lg:grid-cols-4 gap-3"
-            >
-              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-2.5">
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-[var(--ink-muted)]">比賽組別</div>
-                  <div className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums leading-tight mt-0.5">
-                    {groups.length}{" "}
-                    <span className="text-xs font-medium text-[var(--ink-muted)]">
-                      組（開放 {activeGroupsCount} · 結算 {settledGroupsCount}）
-                    </span>
-                  </div>
-                </div>
-                <div className="w-9 h-9 rounded-xl bg-violet-100 text-violet-700 flex items-center justify-center shrink-0">
-                  <LayoutDashboard className="w-4 h-4" aria-hidden="true" />
-                </div>
-              </div>
-
-              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-2.5">
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-[var(--ink-muted)]">本組隊伍</div>
-                  <div className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums leading-tight truncate mt-0.5">
-                    {currentParticipantsCount}{" "}
-                    <span className="text-xs font-medium text-[var(--ink-muted)]">
-                      隊 · {selectedGroup ? selectedGroup.group_name : "未選取"}
-                    </span>
-                  </div>
-                </div>
-                <div className="w-9 h-9 rounded-xl bg-[var(--brand-accent-soft)] text-[var(--brand-accent)] flex items-center justify-center shrink-0">
-                  <Award className="w-4 h-4" aria-hidden="true" />
-                </div>
-              </div>
-
-              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-2.5">
-                <div className="min-w-0">
-                  <div className="text-xs font-medium text-[var(--ink-muted)]">全場評審</div>
-                  <div className="text-lg font-extrabold text-[var(--ink-primary)] tabular-nums leading-tight mt-0.5">
-                    {currentCompletedJudgesCount} / {globalJudgeCount}{" "}
-                    <span className="text-xs font-medium text-[var(--ink-muted)]">位完成</span>
-                  </div>
-                </div>
-                <div className="w-9 h-9 rounded-xl bg-sky-100 text-sky-700 flex items-center justify-center shrink-0">
-                  <Users className="w-4 h-4" aria-hidden="true" />
-                </div>
-              </div>
-
-              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl px-4 py-3 shadow-2xs flex items-center justify-between gap-2.5">
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between text-xs font-medium text-[var(--ink-muted)]">
-                    <span>評分進度</span>
-                    <span className="font-mono font-bold text-[var(--ink-primary)] tabular-nums">
-                      {selectedSubmittedScoreCount}/{totalExpectedCells} ({currentProgressPct}%)
-                    </span>
-                  </div>
-                  <div className="mt-2 w-full h-2 rounded-full bg-[var(--surface-muted)] overflow-hidden">
-                    <div
-                      className="h-full bg-[var(--brand-accent)] rounded-full transition-[width] duration-300"
-                      style={{ width: `${currentProgressPct}%` }}
-                    />
-                  </div>
-                </div>
-                <div className="w-9 h-9 rounded-xl bg-amber-100 text-amber-700 flex items-center justify-center shrink-0">
-                  <Activity className="w-4 h-4" aria-hidden="true" />
-                </div>
-              </div>
-            </section>
-
-            {/* 3-Tab Workspace Switcher */}
-            <div
-              role="tablist"
-              aria-label="管理工作區分頁"
-              className="inline-flex flex-wrap gap-1.5 p-1.5 rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] shadow-2xs w-fit"
-            >
-              {navItems.map((tab) => {
-                const Icon = tab.icon;
-                const isSelected = activeTab === tab.id;
-                return (
-                  <button
-                    key={tab.id}
-                    type="button"
-                    role="tab"
-                    aria-selected={isSelected}
-                    disabled={tab.disabled}
-                    onClick={() => setActiveTab(tab.id)}
-                    className={`inline-flex items-center gap-2 min-h-[40px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
-                      isSelected
-                        ? "bg-[var(--surface-inverse)] text-white shadow-xs"
-                        : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)] hover:bg-[var(--surface-subtle)]"
-                    }`}
-                  >
-                    <Icon
-                      aria-hidden="true"
-                      className={`w-4 h-4 ${
-                        isSelected ? "text-[var(--brand-accent)]" : "text-[var(--ink-muted)]"
-                      }`}
-                    />
-                    <span>{tab.label}</span>
-                  </button>
-                );
-              })}
-            </div>
           </div>
 
-          {/* 分頁內容區 */}
-          {activeTab === "setup" && (
-            <div className="space-y-4">
+          {selectedGroup && (
+            <div
+              aria-label="目前組別進度摘要"
+              className="flex flex-wrap items-center gap-3 px-4 py-2 rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] text-xs text-[var(--ink-muted)] shadow-2xs"
+            >
+              <span>
+                隊伍 <strong className="text-[var(--ink-primary)] tabular-nums">{currentParticipantsCount}</strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <span>
+                評審完成{" "}
+                <strong className="text-[var(--ink-primary)] tabular-nums">
+                  {currentCompletedJudgesCount}/{globalJudgeCount}
+                </strong>
+              </span>
+              <span aria-hidden="true">·</span>
+              <div className="flex items-center gap-2">
+                <div className="w-16 h-1.5 rounded-full bg-[var(--surface-muted)] overflow-hidden">
+                  <div
+                    className="h-full bg-[var(--brand-accent)] rounded-full transition-[width] duration-300"
+                    style={{ width: `${currentProgressPct}%` }}
+                  />
+                </div>
+                <strong className="font-mono text-[var(--ink-primary)] tabular-nums">
+                  {currentProgressPct}%
+                </strong>
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Tab 1: 監控與結算 */}
+        {activeTab === "monitoring" && (
+          <div>
+            {groups.length === 0 ? (
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-8 text-center space-y-3 shadow-2xs">
+                <div className="text-sm font-bold text-[var(--ink-primary)]">
+                  尚未建立比賽組別
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  pill
+                  onClick={() => setShowCsvModal(true)}
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>匯入新組別 (CSV)</span>
+                </Button>
+              </div>
+            ) : loadingBundle && !bundle ? (
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
+                <Skeleton className="h-5 w-52" />
+                <Skeleton className="h-28 w-full" />
+              </div>
+            ) : bundle ? (
+              <MonitoringAndSettlePanel
+                mode={session.mode}
+                globalJudgeCount={globalJudgeCount}
+                group={bundle.group}
+                criteria={bundle.criteria}
+                specialAwards={bundle.specialAwards}
+                participants={bundle.participants}
+                judges={bundle.judges}
+                submissions={bundle.submissions}
+                scoreItems={bundle.scoreItems}
+                settlementResults={bundle.settlementResults}
+                onRefresh={async () => {
+                  await Promise.all([
+                    loadBundle(session, bundle.group.id),
+                    loadGroupSummaries(session),
+                  ]);
+                }}
+                onPersistSettlement={handlePersistSettlement}
+                onLoadWebhookUrl={() => fetchWebhookUrlSetting(session)}
+                onSaveWebhookUrl={(url) => saveWebhookUrlSetting(session, url)}
+                onSimulateScore={handleSimulateScore}
+                onResetJudgeProgress={handleResetJudgeProgress}
+              />
+            ) : null}
+          </div>
+        )}
+
+        {/* Tab 2: 行政加減分 */}
+        {activeTab === "bonuses" && (
+          <div>
+            {loadingBundle && !bundle ? (
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
+                <Skeleton className="h-5 w-48" />
+                <Skeleton className="h-14 w-full" />
+                <Skeleton className="h-14 w-full" />
+              </div>
+            ) : bundle ? (
+              <ParticipantBonusPanel
+                groupId={bundle.group.id}
+                groupStatus={bundle.group.status}
+                participants={bundle.participants}
+                bonusPresets={bundle.group.bonus_presets ?? []}
+                enableClassParticipation={Boolean(
+                  bundle.group.enable_class_participation
+                )}
+                classParticipationMaxPoints={Number(
+                  bundle.group.class_participation_max_points ?? 5
+                )}
+                savedClassSizesByName={savedClassSizesByName}
+                onUpdateClassParticipationConfig={
+                  handleUpdateClassParticipationConfig
+                }
+                onSaveParticipantClassSize={handleSaveParticipantClassSize}
+                onApplyClassParticipationBonus={
+                  handleApplyClassParticipationBonus
+                }
+                onUpdateBonusPresets={handleUpdateBonusPresets}
+                onUpdateBonuses={handleUpdateParticipantBonuses}
+                onToggleOvertime={handleToggleParticipantOvertime}
+                onDeleteParticipant={handleDeleteParticipant}
+              />
+            ) : null}
+          </div>
+        )}
+
+        {/* Tab 3: 評分標準與單項獎 */}
+        {activeTab === "criteria" && (
+          <div>
+            {groups.length === 0 ? (
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-8 text-center space-y-3 shadow-2xs">
+                <div className="flex items-center justify-center gap-2 text-base font-bold text-[var(--ink-primary)]">
+                  <FolderOpen className="w-5 h-5 text-[var(--brand-accent)]" aria-hidden="true" />
+                  <span>尚未建立任何比賽組別</span>
+                </div>
+                <Button
+                  type="button"
+                  variant="primary"
+                  size="sm"
+                  pill
+                  onClick={() => setShowCsvModal(true)}
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>匯入新組別 (CSV)</span>
+                </Button>
+              </div>
+            ) : loadingBundle && !bundle ? (
+              <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
+                <Skeleton className="h-5 w-44" />
+                <Skeleton className="h-11 w-full" />
+                <Skeleton className="h-11 w-full" />
+              </div>
+            ) : bundle ? (
+              <CriteriaConfigPanel
+                groupId={bundle.group.id}
+                groupStatus={bundle.group.status}
+                criteria={bundle.criteria}
+                specialAwards={bundle.specialAwards}
+                onSaveCriteria={handleSaveCriteria}
+                onAddSpecialAward={handleAddSpecialAward}
+                onRemoveSpecialAward={handleRemoveSpecialAward}
+              />
+            ) : null}
+          </div>
+        )}
+
+        {/* Tab 4: 組別與評審（單一聚焦檢視） */}
+        {activeTab === "groups" && (
+          <div className="space-y-4">
+            <div className="inline-flex items-center gap-1 p-1 rounded-xl bg-[var(--surface-elevated)] border border-[var(--border-default)]">
+              <button
+                type="button"
+                onClick={() => setManageView("groups")}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  manageView === "groups"
+                    ? "bg-[var(--brand-accent-soft)] text-[var(--brand-accent-ink)]"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                <Layers className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>組別列表（{groups.length}）</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setManageView("judges")}
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-bold transition-colors ${
+                  manageView === "judges"
+                    ? "bg-[var(--brand-accent-soft)] text-[var(--brand-accent-ink)]"
+                    : "text-[var(--ink-secondary)] hover:text-[var(--ink-primary)]"
+                }`}
+              >
+                <Users className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>評審派發與 QR 桌卡（{globalJudgeCount} 位）</span>
+              </button>
+            </div>
+
+            {manageView === "groups" ? (
               <GroupRecordsPanel
                 summaries={groupSummaries}
                 selectedGroupId={selectedGroupId}
                 loading={loadingSummaries}
-                onRefresh={() => loadGroupsAndSelect(session, selectedGroupId ?? undefined)}
+                onRefresh={() =>
+                  loadGroupsAndSelect(session, selectedGroupId ?? undefined)
+                }
                 onSelectGroup={setSelectedGroupId}
                 onReorderGroups={handleReorderGroups}
                 onActivateGroup={(gid) => handleActivateGroup(gid)}
@@ -916,7 +877,7 @@ export function AdminDashboard() {
                 onRenameGroup={handleRenameGroup}
                 onUnlockSettlement={handleUnlockSettlement}
               />
-
+            ) : (
               <JudgeDispatchPanel
                 globalJudgeCount={globalJudgeCount}
                 onPreviewReduction={(targetCount) =>
@@ -924,131 +885,10 @@ export function AdminDashboard() {
                 }
                 onDispatchGlobalJudges={handleDispatchGlobalJudges}
               />
-
-              {groups.length === 0 ? (
-                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-8 text-center space-y-3 shadow-2xs">
-                  <div className="flex items-center justify-center gap-2 text-base font-bold text-[var(--ink-primary)]">
-                    <FolderOpen className="w-5 h-5 text-[var(--brand-accent)]" aria-hidden="true" />
-                    <span>尚未建立任何比賽組別</span>
-                  </div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    pill
-                    onClick={() => setShowCsvModal(true)}
-                  >
-                    <Plus className="w-4 h-4" aria-hidden="true" />
-                    <span>匯入新組別 (CSV)</span>
-                  </Button>
-                </div>
-              ) : loadingBundle && !bundle ? (
-                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
-                  <Skeleton className="h-5 w-44" />
-                  <Skeleton className="h-11 w-full" />
-                  <Skeleton className="h-11 w-full" />
-                </div>
-              ) : bundle ? (
-                <CriteriaConfigPanel
-                  groupId={bundle.group.id}
-                  groupStatus={bundle.group.status}
-                  criteria={bundle.criteria}
-                  specialAwards={bundle.specialAwards}
-                  onSaveCriteria={handleSaveCriteria}
-                  onAddSpecialAward={handleAddSpecialAward}
-                  onRemoveSpecialAward={handleRemoveSpecialAward}
-                />
-              ) : null}
-            </div>
-          )}
-
-          {activeTab === "bonuses" && (
-            <div>
-              {loadingBundle && !bundle ? (
-                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
-                  <Skeleton className="h-5 w-48" />
-                  <Skeleton className="h-14 w-full" />
-                  <Skeleton className="h-14 w-full" />
-                </div>
-              ) : bundle ? (
-                <ParticipantBonusPanel
-                  groupId={bundle.group.id}
-                  groupStatus={bundle.group.status}
-                  participants={bundle.participants}
-                  bonusPresets={bundle.group.bonus_presets ?? []}
-                  enableClassParticipation={Boolean(
-                    bundle.group.enable_class_participation
-                  )}
-                  classParticipationMaxPoints={Number(
-                    bundle.group.class_participation_max_points ?? 5
-                  )}
-                  savedClassSizesByName={savedClassSizesByName}
-                  onUpdateClassParticipationConfig={
-                    handleUpdateClassParticipationConfig
-                  }
-                  onSaveParticipantClassSize={handleSaveParticipantClassSize}
-                  onApplyClassParticipationBonus={
-                    handleApplyClassParticipationBonus
-                  }
-                  onUpdateBonusPresets={handleUpdateBonusPresets}
-                  onUpdateBonuses={handleUpdateParticipantBonuses}
-                  onToggleOvertime={handleToggleParticipantOvertime}
-                  onDeleteParticipant={handleDeleteParticipant}
-                />
-              ) : null}
-            </div>
-          )}
-
-          {activeTab === "monitoring" && (
-            <div>
-              {groups.length === 0 ? (
-                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-8 text-center space-y-3 shadow-2xs">
-                  <div className="text-sm font-bold text-[var(--ink-primary)]">尚未建立比賽組別</div>
-                  <Button
-                    type="button"
-                    variant="primary"
-                    size="sm"
-                    pill
-                    onClick={() => setShowCsvModal(true)}
-                  >
-                    <Plus className="w-4 h-4" aria-hidden="true" />
-                    <span>匯入新組別 (CSV)</span>
-                  </Button>
-                </div>
-              ) : loadingBundle && !bundle ? (
-                <div className="bg-[var(--surface-elevated)] border border-[var(--border-default)] rounded-2xl p-6 space-y-3">
-                  <Skeleton className="h-5 w-52" />
-                  <Skeleton className="h-28 w-full" />
-                </div>
-              ) : bundle ? (
-                <MonitoringAndSettlePanel
-                  mode={session.mode}
-                  globalJudgeCount={globalJudgeCount}
-                  group={bundle.group}
-                  criteria={bundle.criteria}
-                  specialAwards={bundle.specialAwards}
-                  participants={bundle.participants}
-                  judges={bundle.judges}
-                  submissions={bundle.submissions}
-                  scoreItems={bundle.scoreItems}
-                  settlementResults={bundle.settlementResults}
-                  onRefresh={async () => {
-                    await Promise.all([
-                      loadBundle(session, bundle.group.id),
-                      loadGroupSummaries(session),
-                    ]);
-                  }}
-                  onPersistSettlement={handlePersistSettlement}
-                  onLoadWebhookUrl={() => fetchWebhookUrlSetting(session)}
-                  onSaveWebhookUrl={(url) => saveWebhookUrlSetting(session, url)}
-                  onSimulateScore={handleSimulateScore}
-                  onResetJudgeProgress={handleResetJudgeProgress}
-                />
-              ) : null}
-            </div>
-          )}
-        </main>
-      </div>
+            )}
+          </div>
+        )}
+      </main>
 
       {showCsvModal && (
         <CsvImportModal
