@@ -46,17 +46,12 @@ export function ConfirmSubmitModal({
       onClose={onCancel}
       closeDisabled={isSubmitting}
       titleId="confirm-modal-title"
-      maxWidthClass="sm:max-w-xl"
+      maxWidthClass="sm:max-w-lg"
       mobileBottomSheet
       darkMode={darkMode}
     >
-      {/* Mobile Bottom-Sheet Visual Drag Handle */}
-      <div className="sm:hidden flex justify-center pt-2.5 pb-1 bg-[var(--judge-accent)]">
-        <span className="w-10 h-1 rounded-full bg-black/25" aria-hidden="true" />
-      </div>
-
       {/* Header (Stage Amber-Gold Bar) */}
-      <div className="flex items-center justify-between px-5 pt-2.5 pb-4 sm:py-4 bg-[var(--judge-accent)] text-[var(--judge-on-accent)]">
+      <div className="flex items-center justify-between px-5 py-4 bg-[var(--judge-accent)] text-[var(--judge-on-accent)]">
         <div className="flex items-center gap-2.5 min-w-0">
           <Lock className="w-5 h-5 shrink-0" aria-hidden="true" />
           <h2 id="confirm-modal-title" className="text-lg font-extrabold truncate">
@@ -75,7 +70,7 @@ export function ConfirmSubmitModal({
       </div>
 
       {/* Body */}
-      <div className="p-5 overflow-y-auto overscroll-contain space-y-4">
+      <div className="p-5 overflow-y-auto space-y-4">
         {/* Group & Participant Summary */}
         <div className="rounded-2xl bg-[var(--surface-subtle)] border border-[var(--border-default)] p-4 space-y-2">
           <div className="flex items-center justify-between text-xs font-semibold text-[var(--ink-muted)]">
@@ -186,7 +181,7 @@ export function ConfirmSubmitModal({
           size="lg"
           onClick={onCancel}
           disabled={isSubmitting}
-          className="flex-1 min-h-[48px] text-sm"
+          className="flex-1 text-sm"
         >
           返回修改
         </Button>
@@ -196,7 +191,7 @@ export function ConfirmSubmitModal({
           size="lg"
           loading={isSubmitting}
           onClick={onConfirm}
-          className="flex-[1.5] min-h-[48px] text-sm font-bold"
+          className="flex-[1.5] text-sm font-bold"
         >
           {!isSubmitting && (
             <CheckCircle2 className="w-4 h-4" aria-hidden="true" />

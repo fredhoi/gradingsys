@@ -1,50 +1,10 @@
-/* Mobile & Tablet Touch-Optimized Judge Styles (3-layer Design Tokens) */
-[data-theme="judge"] {
-  overscroll-behavior-y: contain;
-  -webkit-tap-highlight-color: transparent;
-}
-
-[data-theme="judge"] button,
-[data-theme="judge"] input,
-[data-theme="judge"] a {
-  touch-action: manipulation;
-}
-
-/* Hide native number spinners so large centered score stays crisp on mobile/iPad */
-[data-theme="judge"] input[type="number"] {
-  -moz-appearance: textfield;
-  appearance: textfield;
-}
-
-[data-theme="judge"] input[type="number"]::-webkit-inner-spin-button,
-[data-theme="judge"] input[type="number"]::-webkit-outer-spin-button {
-  -webkit-appearance: none;
-  margin: 0;
-}
-
-/* Clean horizontal scroll without visible scrollbar on multi-group pill strips */
-.no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-}
-
-.no-scrollbar::-webkit-scrollbar {
-  display: none;
-}
-
-/* Touch-friendly range slider with live Amber-Gold active fill */
+/* Touch-friendly range slider styling driven by 3-layer Design Tokens */
 .judge-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 10px;
   border-radius: 9999px;
-  background: linear-gradient(
-    to right,
-    var(--judge-accent) 0%,
-    var(--judge-accent) var(--slider-pct, 80%),
-    var(--slider-track) var(--slider-pct, 80%),
-    var(--slider-track) 100%
-  );
+  background: var(--slider-track);
   outline: none;
   touch-action: pan-y;
 }
@@ -64,16 +24,11 @@
   border: 3px solid var(--slider-thumb-border);
   box-shadow: 0 2px 8px rgba(13, 13, 15, 0.28);
   cursor: pointer;
-  transition:
-    transform var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
+  transition: transform var(--duration-fast) var(--ease-standard);
 }
 
 .judge-slider:not(:disabled):active::-webkit-slider-thumb {
-  transform: scale(1.1);
-  box-shadow:
-    0 0 0 8px rgba(255, 179, 0, 0.24),
-    0 2px 8px rgba(13, 13, 15, 0.3);
+  transform: scale(1.08);
 }
 
 .judge-slider::-moz-range-thumb {
@@ -84,20 +39,7 @@
   border: 3px solid var(--slider-thumb-border);
   box-shadow: 0 2px 8px rgba(13, 13, 15, 0.28);
   cursor: pointer;
-  transition:
-    transform var(--duration-fast) var(--ease-standard),
-    box-shadow var(--duration-fast) var(--ease-standard);
-}
-
-.judge-slider:not(:disabled):active::-moz-range-thumb {
-  transform: scale(1.1);
-  box-shadow:
-    0 0 0 8px rgba(255, 179, 0, 0.24),
-    0 2px 8px rgba(13, 13, 15, 0.3);
-}
-
-.judge-slider:disabled {
-  background: var(--slider-track);
+  transition: transform var(--duration-fast) var(--ease-standard);
 }
 
 .judge-slider:disabled::-webkit-slider-thumb {

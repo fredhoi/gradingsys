@@ -34,7 +34,7 @@ export function JudgeEntryGate({
   };
 
   return (
-    <div className="min-h-dvh flex flex-col justify-center pt-[calc(1.5rem+env(safe-area-inset-top))] pb-[calc(2rem+env(safe-area-inset-bottom))] pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] bg-[radial-gradient(ellipse_at_top,_#FFFBEB_0%,_var(--surface-canvas)_70%)] text-[var(--ink-primary)]">
+    <div className="min-h-screen flex flex-col justify-center px-4 py-10 bg-[radial-gradient(ellipse_at_top,_#FFFBEB_0%,_var(--surface-canvas)_70%)] text-[var(--ink-primary)]">
       <div className="w-full max-w-md mx-auto space-y-5">
         <div>
           <Link
@@ -97,10 +97,7 @@ export function JudgeEntryGate({
                   aria-invalid={Boolean(error)}
                   aria-describedby={error ? "judge-code-error" : undefined}
                   placeholder="例如：Judge-01"
-                  enterKeyHint="go"
                   autoComplete="off"
-                  autoCorrect="off"
-                  spellCheck={false}
                   autoCapitalize="characters"
                   className="w-full min-h-[48px] pl-11 pr-4 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-strong)] text-base font-semibold text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--judge-accent)] focus:border-[var(--judge-accent)] transition-colors"
                 />

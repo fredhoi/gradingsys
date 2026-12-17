@@ -82,7 +82,7 @@ export function Modal({
       <div
         ref={containerRef}
         tabIndex={-1}
-        className={`w-full ${maxWidthClass} bg-[var(--surface-elevated)] text-[var(--ink-primary)] border border-[var(--border-default)] shadow-2xl overflow-hidden max-h-[90dvh] flex flex-col focus:outline-none ${
+        className={`w-full ${maxWidthClass} bg-[var(--surface-elevated)] text-[var(--ink-primary)] border border-[var(--border-default)] shadow-2xl overflow-hidden max-h-[92vh] flex flex-col focus:outline-none ${
           mobileBottomSheet ? "rounded-t-3xl sm:rounded-2xl" : "rounded-2xl"
         }`}
       >

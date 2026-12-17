@@ -3,24 +3,21 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
-  ArrowRight,
   CheckCircle2,
-  ChevronDown,
   ChevronRight,
-  ChevronUp,
   Clock,
-  ListOrdered,
+  Lock,
   LogOut,
-  Moon,
-  Radio,
   RefreshCw,
-  Search,
   Sparkles,
-  Star,
-  Sun,
-  Trophy,
+  Users,
   AlertTriangle,
-  X,
+  Radio,
+  ListOrdered,
+  Trophy,
+  Sun,
+  Moon,
+  Star,
 } from "lucide-react";
 import type { CompetitionGroupRow } from "@/types/database";
 import {
@@ -43,24 +40,8 @@ const JUDGE_THEME_STORAGE_KEY = "gradingsys_judge_theme_v1";
 
 type FilterMode = "all" | "pending" | "locked";
 
-function useIsLandscapeSplit(): boolean {
-  const [isSplit, setIsSplit] = useState(false);
-
-  useEffect(() => {
-    if (typeof window === "undefined" || !window.matchMedia) return;
-    const mq = window.matchMedia("(min-width: 1024px)");
-    const update = () => setIsSplit(mq.matches);
-    update();
-    mq.addEventListener("change", update);
-    return () => mq.removeEventListener("change", update);
-  }, []);
-
-  return isSplit;
-}
-
 export function JudgeWorkspace() {
   const searchParams = useSearchParams();
-  const isLandscapeSplit = useIsLandscapeSplit();
 
   const queryJudge =
     searchParams.get("judge") ??
@@ -86,8 +67,6 @@ export function JudgeWorkspace() {
     string | null
   >(null);
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
-  const [searchQuery, setSearchQuery] = useState("");
-  const [criteriaDescOpen, setCriteriaDescOpen] = useState(false);
   const [darkMode, setDarkMode] = useState(false);
 
   const supabaseReady = isSupabaseConfigured();
@@ -119,10 +98,7 @@ export function JudgeWorkspace() {
     setDarkMode((prev) => {
       const next = !prev;
       try {
-        window.localStorage.setItem(
-          JUDGE_THEME_STORAGE_KEY,
-          next ? "dark" : "light"
-        );
+        window.localStorage.setItem(JUDGE_THEME_STORAGE_KEY, next ? "dark" : "light");
       } catch {
         // Ignore storage errors
       }
@@ -163,9 +139,7 @@ export function JudgeWorkspace() {
         setGroupsInitialized(true);
         if (!options?.silent) {
           setErrorMsg(
-            err instanceof Error
-              ? err.message
-              : "無法載入比賽組別，請稍後再試。"
+            err instanceof Error ? err.message : "無法載入比賽組別，請稍後再試。"
           );
         }
       } finally {
@@ -238,8 +212,6 @@ export function JudgeWorkspace() {
 
   useEffect(() => {
     setSelectedParticipantId(null);
-    setSearchQuery("");
-    setCriteriaDescOpen(false);
     if (!selectedGroup || !judgeCode) {
       setBundle(null);
       return;
@@ -280,39 +252,27 @@ export function JudgeWorkspace() {
     });
   };
 
-  // Compute progress, search & filtered list
+  // Compute progress & filtered list
   const participants = bundle?.participants ?? [];
   const submissionsMap = bundle?.submissionsByParticipant ?? {};
 
   const scoredCount = useMemo(
-    () => participants.filter((p) => Boolean(submissionsMap[p.id])).length,
-    [participants, submissionsMap]
-  );
-
-  const firstPendingParticipant = useMemo(
-    () => participants.find((p) => !submissionsMap[p.id]) ?? null,
+    () =>
+      participants.filter((p) => Boolean(submissionsMap[p.id])).length,
     [participants, submissionsMap]
   );
 
   const filteredParticipants = useMemo(() => {
-    let list = participants;
+    if (filterMode === "all") return participants;
     if (filterMode === "locked") {
-      list = list.filter((p) => Boolean(submissionsMap[p.id]));
-    } else if (filterMode === "pending") {
-      list = list.filter((p) => !submissionsMap[p.id]);
+      return participants.filter((p) => Boolean(submissionsMap[p.id]));
     }
-    const q = searchQuery.trim().toLowerCase();
-    if (!q) return list;
-    return list.filter(
-      (p) =>
-        p.participant_code.toLowerCase().includes(q) ||
-        p.name_or_class.toLowerCase().includes(q) ||
-        p.performance_item.toLowerCase().includes(q)
-    );
-  }, [participants, submissionsMap, filterMode, searchQuery]);
+    return participants.filter((p) => !submissionsMap[p.id]);
+  }, [participants, submissionsMap, filterMode]);
 
   const selectedParticipant = useMemo(
-    () => participants.find((p) => p.id === selectedParticipantId) ?? null,
+    () =>
+      participants.find((p) => p.id === selectedParticipantId) ?? null,
     [participants, selectedParticipantId]
   );
 
@@ -332,73 +292,9 @@ export function JudgeWorkspace() {
     );
   }, [participants, selectedParticipant, submissionsMap]);
 
-  const renderTopBar = (maxWidthClass: string, onRefreshClick: () => void) => (
-    <header className="sticky top-0 z-30 shrink-0 bg-[var(--judge-accent)] text-[var(--judge-on-accent)] shadow-sm">
-      <div
-        className={`${maxWidthClass} mx-auto pt-[calc(0.625rem+env(safe-area-inset-top))] pb-2.5 pl-[calc(1rem+env(safe-area-inset-left))] pr-[calc(1rem+env(safe-area-inset-right))] sm:px-6 sm:py-3 flex items-center justify-between gap-2.5`}
-      >
-        <div className="min-w-0">
-          <div className="text-[11px] font-bold uppercase tracking-wider opacity-80 flex items-center gap-1">
-            <Star className="w-3 h-3 fill-current shrink-0" aria-hidden="true" />
-            <span className="truncate">才藝比賽評審端</span>
-          </div>
-          <div className="text-base sm:text-lg font-extrabold flex items-center gap-2 truncate">
-            <span className="truncate font-mono">{judgeCode}</span>
-            {!supabaseReady && (
-              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/10 text-[11px] font-bold shrink-0">
-                <Sparkles className="w-3 h-3" aria-hidden="true" />
-                Demo
-              </span>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          <button
-            type="button"
-            onClick={toggleTheme}
-            aria-label={darkMode ? "切換為亮色主題" : "切換為深色主題"}
-            title={darkMode ? "切換為亮色主題" : "切換為深色主題"}
-            className="w-11 h-11 rounded-xl bg-black/10 hover:bg-black/15 active:bg-black/20 flex items-center justify-center transition-colors"
-          >
-            {darkMode ? (
-              <Sun className="w-4 h-4" aria-hidden="true" />
-            ) : (
-              <Moon className="w-4 h-4" aria-hidden="true" />
-            )}
-          </button>
-          <button
-            type="button"
-            onClick={onRefreshClick}
-            aria-label="重新整理"
-            title="重新整理"
-            className="w-11 h-11 rounded-xl bg-black/10 hover:bg-black/15 active:bg-black/20 flex items-center justify-center transition-colors"
-          >
-            <RefreshCw
-              className={`w-4 h-4 ${
-                loadingGroups || loadingBundle ? "animate-spin" : ""
-              }`}
-              aria-hidden="true"
-            />
-          </button>
-          <button
-            type="button"
-            onClick={handleSwitchJudge}
-            aria-label="切換評審"
-            title="切換評審"
-            className="inline-flex items-center justify-center gap-1.5 min-w-[44px] h-11 px-3 sm:px-3.5 rounded-xl bg-[#101013] hover:bg-[#1E1E24] active:bg-[#2A2A32] text-xs font-bold text-white transition-colors"
-          >
-            <LogOut className="w-4 h-4 shrink-0" aria-hidden="true" />
-            <span className="hidden sm:inline">切換評審</span>
-          </button>
-        </div>
-      </div>
-    </header>
-  );
-
   if (!hydrated) {
     return (
-      <div className="min-h-dvh bg-[var(--surface-canvas)]">
+      <div className="min-h-screen bg-[var(--surface-canvas)]">
         <div className="h-16 bg-[var(--judge-accent)]" />
         <div className="max-w-3xl mx-auto px-4 py-6 space-y-4">
           <Skeleton className="h-24 w-full" />
@@ -415,7 +311,7 @@ export function JudgeWorkspace() {
   if (!groupsInitialized && loadingGroups) {
     return (
       <div
-        className={`min-h-dvh bg-[var(--surface-canvas)] ${
+        className={`min-h-screen bg-[var(--surface-canvas)] ${
           darkMode ? "judge-dark" : ""
         }`}
       >
@@ -431,6 +327,7 @@ export function JudgeWorkspace() {
 
   // --------------------------------------------------------------------------
   // 狀況 A：目前沒有任何組別開放評分 (openGroups.length === 0)
+  // 完整支援亮/深色模式切換
   // --------------------------------------------------------------------------
   if (openGroups.length === 0) {
     const allGroupsSettled =
@@ -439,13 +336,65 @@ export function JudgeWorkspace() {
 
     return (
       <div
-        className={`min-h-dvh flex flex-col transition-colors bg-[var(--surface-canvas)] text-[var(--ink-primary)] ${
+        className={`min-h-screen flex flex-col transition-colors bg-[var(--surface-canvas)] text-[var(--ink-primary)] ${
           darkMode ? "judge-dark" : ""
         }`}
       >
-        {renderTopBar("max-w-3xl", () => void loadGroups(judgeCode))}
+        <header className="sticky top-0 z-30 bg-[var(--judge-accent)] text-[var(--judge-on-accent)] shadow-sm">
+          <div className="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <div className="text-xs font-bold uppercase tracking-wider opacity-80 flex items-center gap-1">
+                <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+                <span>才藝比賽評審端</span>
+              </div>
+              <div className="text-base sm:text-lg font-extrabold flex items-center gap-2 truncate">
+                <span className="truncate">評審：{judgeCode}</span>
+                {!supabaseReady && (
+                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/10 text-xs font-bold shrink-0">
+                    <Sparkles className="w-3 h-3" aria-hidden="true" />
+                    Demo
+                  </span>
+                )}
+              </div>
+            </div>
 
-        <main className="flex-1 w-full max-w-3xl mx-auto px-4 sm:px-6 pt-6 pb-[calc(2rem+env(safe-area-inset-bottom))] flex flex-col justify-center space-y-6">
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={toggleTheme}
+                aria-label={darkMode ? "切換為亮色主題" : "切換為深色主題"}
+                className="w-11 h-11 rounded-xl bg-black/10 hover:bg-black/15 flex items-center justify-center transition-colors"
+              >
+                {darkMode ? (
+                  <Sun className="w-4 h-4" aria-hidden="true" />
+                ) : (
+                  <Moon className="w-4 h-4" aria-hidden="true" />
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void loadGroups(judgeCode)}
+                aria-label="重新整理"
+                className="w-11 h-11 rounded-xl bg-black/10 hover:bg-black/15 flex items-center justify-center transition-colors"
+              >
+                <RefreshCw
+                  className={`w-4 h-4 ${loadingGroups ? "animate-spin" : ""}`}
+                  aria-hidden="true"
+                />
+              </button>
+              <button
+                type="button"
+                onClick={handleSwitchJudge}
+                className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#101013] hover:bg-[#1E1E24] text-xs font-bold text-white transition-colors"
+              >
+                <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+                <span>切換評審</span>
+              </button>
+            </div>
+          </div>
+        </header>
+
+        <main className="flex-1 w-full max-w-2xl mx-auto px-4 py-8 flex flex-col justify-center space-y-6">
           {errorMsg && (
             <Alert variant="danger" title="連線提醒">
               {errorMsg}
@@ -543,7 +492,7 @@ export function JudgeWorkspace() {
             </section>
           )}
 
-          {/* Schedule Progress / Completion Overview List (2 cols on iPad) */}
+          {/* Schedule Progress / Completion Overview List (不含分數與排名) */}
           <section className="rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] p-5 space-y-3 shadow-2xs">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2 text-sm font-bold text-[var(--ink-primary)]">
@@ -565,7 +514,7 @@ export function JudgeWorkspace() {
                 管理員尚未建立比賽組別，請稍候。
               </div>
             ) : (
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-2.5">
+              <div className="space-y-2">
                 {orderedGroups.map((g, idx) => (
                   <div
                     key={g.id}
@@ -612,8 +561,8 @@ export function JudgeWorkspace() {
     );
   }
 
-  // On Phone & iPad Portrait (< 1024px): Full-screen ScoringForm when a participant is selected
-  if (!isLandscapeSplit && selectedParticipant && bundle && selectedGroup) {
+  // If a participant is selected and group is open, render the ScoringForm with sticky anti-error banner
+  if (selectedParticipant && bundle && selectedGroup) {
     return (
       <ScoringForm
         key={selectedParticipant.id}
@@ -644,523 +593,346 @@ export function JudgeWorkspace() {
   const progressPct =
     totalCount > 0 ? Math.round((scoredCount / totalCount) * 100) : 0;
   const isSingleOpenLocked = openGroups.length === 1;
-  const hasCriteriaDescriptions = Boolean(
-    bundle?.criteria.some((c) => Boolean(c.description?.trim()))
-  );
 
-  // Reusable Group Switcher & Criteria Header Block
-  const renderGroupCard = (compactForSidebar = false) => (
-    <section className="rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] p-4 space-y-3 shadow-2xs">
-      {isSingleOpenLocked && selectedGroup ? (
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-center gap-2 min-w-0">
-            <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[var(--judge-accent)] text-[var(--judge-on-accent)] font-mono text-xs font-extrabold shrink-0">
-              第 {groupOrderMap.get(selectedGroup.id) ?? 1} 組
-            </span>
-            <h2 className="text-base sm:text-lg font-extrabold text-[var(--ink-primary)] truncate">
-              {selectedGroup.group_name}
-            </h2>
-          </div>
-          <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold shrink-0">
-            <Radio
-              className="w-3 h-3 text-emerald-600 animate-pulse"
-              aria-hidden="true"
-            />
-            開放評分
-          </span>
-        </div>
-      ) : (
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs sm:text-sm font-bold text-[var(--ink-secondary)]">
-              開放組別（{openGroups.length} 組）
-            </span>
-            {selectedGroup && (
-              <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold shrink-0">
-                開放評分中
-              </span>
-            )}
-          </div>
-
-          <div
-            className="flex flex-nowrap overflow-x-auto snap-x no-scrollbar gap-2 pb-1"
-            role="tablist"
-            aria-label="開放組別切換"
-          >
-            {openGroups.map((g) => {
-              const isCurrent = selectedGroup?.id === g.id;
-              const orderNum = groupOrderMap.get(g.id) ?? 1;
-              return (
-                <button
-                  key={g.id}
-                  type="button"
-                  role="tab"
-                  aria-selected={isCurrent}
-                  onClick={() => {
-                    if (selectedGroup?.id !== g.id) {
-                      setSelectedGroupId(g.id);
-                      setSelectedParticipantId(null);
-                    }
-                  }}
-                  className={`snap-start shrink-0 inline-flex items-center gap-2 min-h-[44px] px-3.5 py-2 rounded-full text-xs sm:text-sm font-bold transition-colors border ${
-                    isCurrent
-                      ? "bg-[var(--judge-accent)] border-[var(--judge-accent)] text-[var(--judge-on-accent)] shadow-xs"
-                      : "bg-[var(--surface-subtle)] border-[var(--border-default)] text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
-                  }`}
-                >
-                  <span
-                    className={`px-1.5 py-0.5 rounded text-xs font-mono ${
-                      isCurrent
-                        ? "bg-black/15 text-[var(--judge-on-accent)]"
-                        : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
-                    }`}
-                  >
-                    第 {orderNum} 組
-                  </span>
-                  <span>{g.group_name}</span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-      )}
-
-      {!compactForSidebar && bundle && bundle.criteria.length > 0 && (
-        <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-[var(--ink-muted)]">
-              本組統一評分標準（全組一致）：
-            </span>
-            {hasCriteriaDescriptions && (
-              <button
-                type="button"
-                onClick={() => setCriteriaDescOpen((prev) => !prev)}
-                aria-expanded={criteriaDescOpen}
-                className="inline-flex items-center gap-1 min-h-[32px] px-2.5 py-1 rounded-lg bg-[var(--surface-subtle)] hover:bg-[var(--surface-muted)] border border-[var(--border-default)] text-xs font-semibold text-[var(--ink-secondary)] transition-colors shrink-0"
-              >
-                <span>{criteriaDescOpen ? "收合細則" : "評分細則"}</span>
-                {criteriaDescOpen ? (
-                  <ChevronUp className="w-3.5 h-3.5" aria-hidden="true" />
-                ) : (
-                  <ChevronDown className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-              </button>
-            )}
-          </div>
-
-          <div className="flex flex-wrap gap-1.5">
-            {bundle.criteria.map((c) => (
-              <span
-                key={c.id}
-                className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${
-                  darkMode
-                    ? "bg-amber-500/15 text-amber-200 border-amber-400/30"
-                    : "bg-amber-50 text-amber-900 border-amber-200"
-                }`}
-              >
-                {c.name} {Number(c.weight)}%
-              </span>
-            ))}
-          </div>
-
-          {hasCriteriaDescriptions && criteriaDescOpen && (
-            <div className="rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-default)] p-3 space-y-1.5">
-              {bundle.criteria
-                .filter((c) => Boolean(c.description?.trim()))
-                .map((c) => (
-                  <div
-                    key={`desc-${c.id}`}
-                    className="text-xs leading-relaxed whitespace-pre-line break-words text-[var(--ink-secondary)]"
-                  >
-                    <span className="font-bold text-[var(--ink-primary)]">
-                      {c.name}（{Number(c.weight)}%）：
-                    </span>
-                    <span>{c.description?.trim()}</span>
-                  </div>
-                ))}
-            </div>
-          )}
-        </div>
-      )}
-    </section>
-  );
-
-  // Reusable Progress, Filter Tabs & Optional Search Input
-  const renderProgressAndFilterCard = () =>
-    bundle ? (
-      <section className="rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] p-4 space-y-3 shadow-2xs">
-        <div
-          className="flex items-center justify-between gap-2"
-          aria-live="polite"
-        >
-          <div className="flex items-center gap-1.5">
-            <Star
-              className="w-4 h-4 text-[var(--judge-accent)] fill-current shrink-0"
-              aria-hidden="true"
-            />
-            <span className="text-sm font-bold text-[var(--ink-primary)]">
-              評分進度
-            </span>
-          </div>
-          <span className="text-xs sm:text-sm font-extrabold tabular-nums text-[var(--brand-accent-ink)]">
-            {scoredCount} / {totalCount} 位（{progressPct}%）
-          </span>
-        </div>
-
-        <div className="w-full h-2.5 rounded-full bg-[var(--surface-muted)] overflow-hidden">
-          <div
-            className="h-full bg-[var(--judge-accent)] rounded-full transition-[width] duration-300"
-            style={{ width: `${progressPct}%` }}
-          />
-        </div>
-
-        <div className="flex gap-2" role="tablist" aria-label="參賽者篩選">
-          {(
-            [
-              { id: "all", label: `全部 (${totalCount})` },
-              { id: "pending", label: `待評 (${totalCount - scoredCount})` },
-              { id: "locked", label: `已評 (${scoredCount})` },
-            ] as const
-          ).map((tab) => (
-            <button
-              key={tab.id}
-              type="button"
-              role="tab"
-              aria-selected={filterMode === tab.id}
-              onClick={() => setFilterMode(tab.id)}
-              className={`flex-1 min-h-[44px] py-2 px-2.5 rounded-full text-xs sm:text-sm font-bold transition-colors border ${
-                filterMode === tab.id
-                  ? darkMode
-                    ? "bg-amber-500/20 border-amber-400 text-amber-200"
-                    : "bg-amber-100 border-[var(--judge-accent)] text-amber-950"
-                  : "bg-[var(--surface-subtle)] border-[var(--border-default)] text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
-              }`}
-            >
-              {tab.label}
-            </button>
-          ))}
-        </div>
-
-        {participants.length > 6 && (
-          <div className="relative">
-            <Search
-              className="w-4 h-4 text-[var(--ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
-              aria-hidden="true"
-            />
-            <input
-              type="search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="搜尋編號、姓名或表演項目"
-              aria-label="搜尋參賽者"
-              className="w-full min-h-[44px] pl-10 pr-10 rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-default)] text-base sm:text-sm text-[var(--ink-primary)] placeholder:text-[var(--ink-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--judge-accent)]"
-            />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="清除搜尋"
-                className="absolute right-1.5 top-1/2 -translate-y-1/2 w-9 h-9 rounded-lg flex items-center justify-center text-[var(--ink-muted)] hover:text-[var(--ink-primary)]"
-              >
-                <X className="w-4 h-4" aria-hidden="true" />
-              </button>
-            )}
-          </div>
-        )}
-      </section>
-    ) : null;
-
-  // Reusable Participant List Cards
-  const renderParticipantCards = (gridColsClass: string) =>
-    bundle ? (
-      <section className={gridColsClass} aria-label="參賽者名單">
-        {filteredParticipants.length === 0 ? (
-          <div className="col-span-full rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] p-8 text-center text-sm text-[var(--ink-muted)]">
-            此篩選條件下沒有參賽者。
-          </div>
-        ) : (
-          filteredParticipants.map((participant) => {
-            const locked = submissionsMap[participant.id] ?? null;
-            const isSelected =
-              isLandscapeSplit && selectedParticipantId === participant.id;
-
-            return (
-              <button
-                key={participant.id}
-                type="button"
-                onClick={() => {
-                  setSelectedParticipantId(participant.id);
-                  if (!isLandscapeSplit) {
-                    window.scrollTo({ top: 0, behavior: "smooth" });
-                  }
-                }}
-                aria-current={isSelected ? "true" : undefined}
-                className={`w-full text-left rounded-2xl border p-4 transition-colors flex items-center justify-between gap-3 shadow-2xs active:scale-[0.99] ${
-                  isSelected
-                    ? "bg-[var(--judge-accent-soft)] border-[var(--judge-accent)] ring-2 ring-[var(--judge-accent)]"
-                    : locked
-                      ? darkMode
-                        ? "bg-emerald-950/35 border-emerald-700/50 hover:border-emerald-500"
-                        : "bg-emerald-50/70 border-emerald-200 hover:border-emerald-300"
-                      : "bg-[var(--surface-elevated)] border-[var(--border-default)] hover:border-[var(--judge-accent)]"
-                }`}
-              >
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2 mb-1.5">
-                    <span
-                      className={`inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-xs font-extrabold ${
-                        darkMode
-                          ? "bg-[var(--judge-accent)] text-[var(--judge-on-accent)]"
-                          : "bg-[#101013] text-white"
-                      }`}
-                    >
-                      {participant.participant_code}
-                    </span>
-                    {locked ? (
-                      <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">
-                        <CheckCircle2
-                          className="w-3 h-3 text-emerald-700"
-                          aria-hidden="true"
-                        />
-                        已評分 (Locked)
-                      </span>
-                    ) : (
-                      <span
-                        className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
-                          darkMode
-                            ? "bg-amber-500/20 text-amber-200"
-                            : "bg-amber-100 text-amber-900"
-                        }`}
-                      >
-                        <Clock className="w-3 h-3" aria-hidden="true" />
-                        待評分
-                      </span>
-                    )}
-                  </div>
-
-                  <div className="text-base font-bold truncate text-[var(--ink-primary)]">
-                    {participant.name_or_class}
-                  </div>
-                  <div className="text-sm line-clamp-2 sm:truncate mt-0.5 text-[var(--ink-muted)]">
-                    {participant.performance_item}
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2 shrink-0">
-                  {locked ? (
-                    <div className="text-right">
-                      <div className="text-xs font-bold text-emerald-600 flex items-center justify-end gap-1">
-                        <Star
-                          className="w-3.5 h-3.5 text-[var(--judge-accent)] fill-current"
-                          aria-hidden="true"
-                        />
-                        總分
-                      </div>
-                      <div
-                        className={`text-lg font-extrabold tabular-nums ${
-                          darkMode ? "text-emerald-300" : "text-emerald-800"
-                        }`}
-                      >
-                        {locked.weightedTotal.toFixed(2)}
-                      </div>
-                    </div>
-                  ) : (
-                    <span className="px-3.5 py-2 rounded-full bg-[var(--judge-accent)] text-[var(--judge-on-accent)] text-xs font-extrabold">
-                      評分
-                    </span>
-                  )}
-                  <ChevronRight
-                    className="w-4 h-4 text-[var(--ink-muted)]"
-                    aria-hidden="true"
-                  />
-                </div>
-              </button>
-            );
-          })
-        )}
-      </section>
-    ) : null;
-
-  const handleRefreshAll = () => {
-    void loadGroups(judgeCode);
-    if (selectedGroup) {
-      void loadBundle(selectedGroup, judgeCode);
-    }
-  };
-
-  // --------------------------------------------------------------------------
-  // iPad Landscape Split View (>= 1024px): Master-Detail Layout
-  // --------------------------------------------------------------------------
-  if (isLandscapeSplit) {
-    return (
-      <div
-        className={`h-dvh flex flex-col overflow-hidden transition-colors bg-[var(--surface-canvas)] text-[var(--ink-primary)] ${
-          darkMode ? "judge-dark" : ""
-        }`}
-      >
-        {renderTopBar("max-w-none", handleRefreshAll)}
-
-        <div className="flex-1 min-h-0 grid grid-cols-[340px_minmax(0,1fr)] xl:grid-cols-[380px_minmax(0,1fr)] overflow-hidden">
-          {/* Left Master Pane: Group Switcher + Progress/Filter + Participant List */}
-          <aside className="h-full overflow-y-auto overscroll-contain border-r border-[var(--border-default)] bg-[var(--surface-subtle)]/50 p-4 space-y-4">
-            {errorMsg && (
-              <Alert variant="danger" title="資料載入提醒">
-                {errorMsg}
-              </Alert>
-            )}
-            {renderGroupCard(true)}
-            {renderProgressAndFilterCard()}
-            {renderParticipantCards("grid grid-cols-1 gap-2.5 pb-6")}
-          </aside>
-
-          {/* Right Detail Pane: Embedded ScoringForm OR Group Overview */}
-          <main className="h-full min-h-0 overflow-hidden">
-            {selectedParticipant && bundle && selectedGroup ? (
-              <ScoringForm
-                key={selectedParticipant.id}
-                group={bundle.group}
-                criteria={bundle.criteria}
-                participant={selectedParticipant}
-                judgeCode={judgeCode}
-                webhookUrl={resolveWebhookUrl(queryWebhook)}
-                lockedSubmission={
-                  submissionsMap[selectedParticipant.id] ?? null
-                }
-                hasNextPending={Boolean(nextPendingParticipant)}
-                darkMode={darkMode}
-                embedded
-                onBack={() => setSelectedParticipantId(null)}
-                onLocked={handleLockedSubmission}
-                onNextPending={() => {
-                  if (nextPendingParticipant) {
-                    setSelectedParticipantId(nextPendingParticipant.id);
-                  }
-                }}
-              />
-            ) : (
-              <div className="h-full overflow-y-auto overscroll-contain p-8 flex items-center justify-center">
-                <div className="w-full max-w-2xl rounded-3xl bg-[var(--surface-elevated)] border border-[var(--border-default)] p-8 space-y-6 shadow-sm">
-                  <div className="flex flex-wrap items-center justify-between gap-3">
-                    <div>
-                      <div className="text-xs font-bold uppercase tracking-wider text-[var(--ink-muted)]">
-                        iPad 雙欄評分工作區
-                      </div>
-                      <h2 className="text-2xl font-extrabold text-[var(--ink-primary)] mt-1">
-                        {selectedGroup?.group_name ?? "請選擇比賽組別"}
-                      </h2>
-                    </div>
-                    <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">
-                      <Radio
-                        className="w-3 h-3 text-emerald-600 animate-pulse"
-                        aria-hidden="true"
-                      />
-                      開放評分中
-                    </span>
-                  </div>
-
-                  {bundle && bundle.criteria.length > 0 && (
-                    <div className="space-y-3 pt-2 border-t border-[var(--border-subtle)]">
-                      <div className="text-sm font-bold text-[var(--ink-primary)]">
-                        本組統一評分標準與細則
-                      </div>
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                        {bundle.criteria.map((c, idx) => (
-                          <div
-                            key={c.id}
-                            className="rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-default)] p-3.5 space-y-1"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="text-sm font-bold text-[var(--ink-primary)]">
-                                {idx + 1}. {c.name}
-                              </span>
-                              <span className="font-mono text-xs font-extrabold text-[var(--brand-accent-ink)]">
-                                {Number(c.weight)}%
-                              </span>
-                            </div>
-                            {c.description?.trim() && (
-                              <p className="text-xs text-[var(--ink-secondary)] whitespace-pre-line leading-relaxed">
-                                {c.description.trim()}
-                              </p>
-                            )}
-                          </div>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="pt-2 flex flex-wrap items-center justify-between gap-4 border-t border-[var(--border-subtle)]">
-                    <div className="text-sm text-[var(--ink-secondary)]">
-                      請從左側名單點選參賽者開始評分（已完成{" "}
-                      <strong className="font-mono text-[var(--ink-primary)]">
-                        {scoredCount} / {totalCount}
-                      </strong>{" "}
-                      位）
-                    </div>
-                    {firstPendingParticipant && (
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setSelectedParticipantId(firstPendingParticipant.id)
-                        }
-                        className="inline-flex items-center gap-2 min-h-[48px] px-5 py-2.5 rounded-xl bg-[var(--judge-accent)] hover:bg-[var(--judge-accent-hover)] text-[var(--judge-on-accent)] text-sm font-bold shadow-xs transition-colors"
-                      >
-                        <span>
-                          開始評分：{firstPendingParticipant.participant_code}
-                        </span>
-                        <ArrowRight className="w-4 h-4" aria-hidden="true" />
-                      </button>
-                    )}
-                  </div>
-                </div>
-              </div>
-            )}
-          </main>
-        </div>
-      </div>
-    );
-  }
-
-  // --------------------------------------------------------------------------
-  // Phone & iPad Portrait Layout (< 1024px)
-  // --------------------------------------------------------------------------
   return (
     <div
-      className={`min-h-dvh pb-[calc(3rem+env(safe-area-inset-bottom))] transition-colors bg-[var(--surface-canvas)] text-[var(--ink-primary)] ${
+      className={`min-h-screen pb-12 transition-colors bg-[var(--surface-canvas)] text-[var(--ink-primary)] ${
         darkMode ? "judge-dark" : ""
       }`}
     >
-      {renderTopBar("max-w-4xl", handleRefreshAll)}
+      {/* Top App Bar (Stage Amber-Gold Bar) */}
+      <header className="sticky top-0 z-30 bg-[var(--judge-accent)] text-[var(--judge-on-accent)] shadow-sm">
+        <div className="max-w-3xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <div className="text-xs font-bold uppercase tracking-wider opacity-80 flex items-center gap-1">
+              <Star className="w-3.5 h-3.5 fill-current" aria-hidden="true" />
+              <span>才藝比賽評審端</span>
+            </div>
+            <div className="text-lg font-extrabold flex items-center gap-2 truncate">
+              <span className="truncate">評審：{judgeCode}</span>
+              {!supabaseReady && (
+                <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/10 text-xs font-bold shrink-0">
+                  <Sparkles className="w-3 h-3" aria-hidden="true" />
+                  Demo
+                </span>
+              )}
+            </div>
+          </div>
 
-      <main className="max-w-4xl mx-auto px-4 sm:px-6 py-5 space-y-4">
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={toggleTheme}
+              aria-label={darkMode ? "切換為亮色主題" : "切換為深色主題"}
+              title={darkMode ? "切換為亮色主題" : "切換為深色主題"}
+              className="w-11 h-11 rounded-xl bg-black/10 hover:bg-black/15 flex items-center justify-center transition-colors"
+            >
+              {darkMode ? (
+                <Sun className="w-4 h-4" aria-hidden="true" />
+              ) : (
+                <Moon className="w-4 h-4" aria-hidden="true" />
+              )}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                void loadGroups(judgeCode);
+                if (selectedGroup) {
+                  void loadBundle(selectedGroup, judgeCode);
+                }
+              }}
+              aria-label="重新整理"
+              className="w-11 h-11 rounded-xl bg-black/10 hover:bg-black/15 flex items-center justify-center transition-colors"
+            >
+              <RefreshCw
+                className={`w-4 h-4 ${
+                  loadingGroups || loadingBundle ? "animate-spin" : ""
+                }`}
+                aria-hidden="true"
+              />
+            </button>
+            <button
+              type="button"
+              onClick={handleSwitchJudge}
+              className="inline-flex items-center gap-1.5 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#101013] hover:bg-[#1E1E24] text-xs font-bold text-white transition-colors"
+            >
+              <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>切換評審</span>
+            </button>
+          </div>
+        </div>
+      </header>
+
+      <main className="max-w-3xl mx-auto px-4 py-5 space-y-5">
         {errorMsg && (
           <Alert variant="danger" title="資料載入提醒">
             {errorMsg}
           </Alert>
         )}
 
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
-          {renderGroupCard(false)}
-          {renderProgressAndFilterCard()}
-        </div>
+        {/* 狀況 B（唯一開放組別自動鎖定）vs 狀況 C（2 組以上開放組別切換） */}
+        <section className="rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] p-4 sm:p-5 space-y-3 shadow-2xs">
+          {isSingleOpenLocked && selectedGroup ? (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2.5">
+                <span className="inline-flex items-center px-2.5 py-1 rounded-lg bg-[var(--judge-accent)] text-[var(--judge-on-accent)] font-mono text-xs font-extrabold">
+                  第 {groupOrderMap.get(selectedGroup.id) ?? 1} 組
+                </span>
+                <h2 className="text-lg font-extrabold text-[var(--ink-primary)]">
+                  {selectedGroup.group_name}
+                </h2>
+              </div>
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">
+                <Radio className="w-3 h-3 text-emerald-600 animate-pulse" aria-hidden="true" />
+                目前開放評分（已自動鎖定）
+              </span>
+            </div>
+          ) : (
+            <div className="space-y-3">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-bold text-[var(--ink-secondary)]">
+                  選擇評分組別（僅顯示已開放組別，共 {openGroups.length} 組）
+                </span>
+                {selectedGroup && (
+                  <span className="px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">
+                    開放評分中
+                  </span>
+                )}
+              </div>
 
-        {firstPendingParticipant && (
-          <button
-            type="button"
-            onClick={() => {
-              setSelectedParticipantId(firstPendingParticipant.id);
-              window.scrollTo({ top: 0, behavior: "smooth" });
-            }}
-            className="w-full min-h-[48px] px-4 py-3 rounded-2xl bg-[var(--judge-accent)] hover:bg-[var(--judge-accent-hover)] text-[var(--judge-on-accent)] font-bold text-sm sm:text-base flex items-center justify-between gap-3 shadow-xs transition-colors"
-          >
-            <span className="truncate">
-              評分下一位待評：{firstPendingParticipant.participant_code} －{" "}
-              {firstPendingParticipant.name_or_class}
-            </span>
-            <ArrowRight className="w-4 h-4 shrink-0" aria-hidden="true" />
-          </button>
+              {/* 僅限於開放組別之間的切換按鈕 */}
+              <div className="flex flex-wrap gap-2" role="tablist" aria-label="開放組別切換">
+                {openGroups.map((g) => {
+                  const isCurrent = selectedGroup?.id === g.id;
+                  const orderNum = groupOrderMap.get(g.id) ?? 1;
+                  return (
+                    <button
+                      key={g.id}
+                      type="button"
+                      role="tab"
+                      aria-selected={isCurrent}
+                      onClick={() => {
+                        if (selectedGroup?.id !== g.id) {
+                          setSelectedGroupId(g.id);
+                          setSelectedParticipantId(null);
+                        }
+                      }}
+                      className={`inline-flex items-center gap-2 min-h-[44px] px-4 py-2 rounded-full text-xs sm:text-sm font-bold transition-colors border ${
+                        isCurrent
+                          ? "bg-[var(--judge-accent)] border-[var(--judge-accent)] text-[var(--judge-on-accent)] shadow-xs"
+                          : "bg-[var(--surface-subtle)] border-[var(--border-default)] text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
+                      }`}
+                    >
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-xs font-mono ${
+                          isCurrent
+                            ? "bg-black/15 text-[var(--judge-on-accent)]"
+                            : "bg-[var(--surface-muted)] text-[var(--ink-secondary)]"
+                        }`}
+                      >
+                        第 {orderNum} 組
+                      </span>
+                      <span>{g.group_name}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {/* Group Unified Criteria Preview */}
+          {bundle && bundle.criteria.length > 0 && (
+            <div className="pt-3 border-t border-[var(--border-subtle)] space-y-2">
+              <div className="text-xs font-semibold text-[var(--ink-muted)]">
+                本組統一評分標準（全組一致）：
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {bundle.criteria.map((c) => (
+                  <span
+                    key={c.id}
+                    className={`inline-flex items-center px-2.5 py-1 rounded-full text-xs font-semibold border ${
+                      darkMode
+                        ? "bg-amber-500/15 text-amber-200 border-amber-400/30"
+                        : "bg-amber-50 text-amber-900 border-amber-200"
+                    }`}
+                  >
+                    {c.name} {Number(c.weight)}%
+                  </span>
+                ))}
+              </div>
+              {bundle.criteria.some((c) => Boolean(c.description?.trim())) && (
+                <div className="rounded-xl bg-[var(--surface-subtle)] border border-[var(--border-default)] p-3 space-y-1.5">
+                  {bundle.criteria
+                    .filter((c) => Boolean(c.description?.trim()))
+                    .map((c) => (
+                      <div
+                        key={`desc-${c.id}`}
+                        className="text-xs leading-relaxed whitespace-pre-line break-words text-[var(--ink-secondary)]"
+                      >
+                        <span className="font-bold text-[var(--ink-primary)]">
+                          {c.name}（{Number(c.weight)}%）：
+                        </span>
+                        <span>{c.description?.trim()}</span>
+                      </div>
+                    ))}
+                </div>
+              )}
+            </div>
+          )}
+        </section>
+
+        {/* Progress Summary & Filter Chips */}
+        {bundle && (
+          <section className="rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] p-4 sm:p-5 space-y-3.5 shadow-2xs">
+            <div className="flex items-center justify-between gap-3" aria-live="polite">
+              <div className="flex items-center gap-2">
+                <Star
+                  className="w-4 h-4 text-[var(--judge-accent)] fill-current"
+                  aria-hidden="true"
+                />
+                <span className="text-sm font-bold text-[var(--ink-primary)]">
+                  評分進度總覽
+                </span>
+              </div>
+              <span className="text-sm font-extrabold tabular-nums text-[var(--brand-accent-ink)]">
+                已完成 {scoredCount} / {totalCount} 位（{progressPct}%）
+              </span>
+            </div>
+            <div className="w-full h-2.5 rounded-full bg-[var(--surface-muted)] overflow-hidden">
+              <div
+                className="h-full bg-[var(--judge-accent)] rounded-full transition-[width] duration-300"
+                style={{ width: `${progressPct}%` }}
+              />
+            </div>
+
+            {/* Filter Pills (>= 44px touch height) */}
+            <div className="pt-1 flex gap-2" role="tablist" aria-label="參賽者篩選">
+              {(
+                [
+                  { id: "all", label: `全部 (${totalCount})` },
+                  { id: "pending", label: `待評分 (${totalCount - scoredCount})` },
+                  { id: "locked", label: `已評分 (${scoredCount})` },
+                ] as const
+              ).map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-selected={filterMode === tab.id}
+                  onClick={() => setFilterMode(tab.id)}
+                  className={`flex-1 min-h-[44px] py-2 px-3 rounded-full text-xs sm:text-sm font-bold transition-colors border ${
+                    filterMode === tab.id
+                      ? darkMode
+                        ? "bg-amber-500/20 border-amber-400 text-amber-200"
+                        : "bg-amber-100 border-[var(--judge-accent)] text-amber-950"
+                      : "bg-[var(--surface-subtle)] border-[var(--border-default)] text-[var(--ink-secondary)] hover:bg-[var(--surface-muted)]"
+                  }`}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </section>
         )}
 
-        {renderParticipantCards("grid grid-cols-1 md:grid-cols-2 gap-3")}
+        {/* Participants List */}
+        {bundle && (
+          <section className="space-y-3" aria-label="參賽者名單">
+            {filteredParticipants.length === 0 ? (
+              <div className="rounded-2xl bg-[var(--surface-elevated)] border border-[var(--border-default)] p-8 text-center text-sm text-[var(--ink-muted)]">
+                此篩選條件下沒有參賽者。
+              </div>
+            ) : (
+              filteredParticipants.map((participant) => {
+                const locked = submissionsMap[participant.id] ?? null;
+                return (
+                  <button
+                    key={participant.id}
+                    type="button"
+                    onClick={() => {
+                      setSelectedParticipantId(participant.id);
+                      window.scrollTo({ top: 0, behavior: "smooth" });
+                    }}
+                    className={`w-full text-left rounded-2xl border p-4 transition-colors flex items-center justify-between gap-3 shadow-2xs ${
+                      locked
+                        ? darkMode
+                          ? "bg-emerald-950/35 border-emerald-700/50 hover:border-emerald-500"
+                          : "bg-emerald-50/70 border-emerald-200 hover:border-emerald-300"
+                        : "bg-[var(--surface-elevated)] border-[var(--border-default)] hover:border-[var(--judge-accent)]"
+                    }`}
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center gap-2 mb-1.5">
+                        <span
+                          className={`inline-flex items-center px-2.5 py-0.5 rounded-md font-mono text-xs font-extrabold ${
+                            darkMode
+                              ? "bg-[var(--judge-accent)] text-[var(--judge-on-accent)]"
+                              : "bg-[#101013] text-white"
+                          }`}
+                        >
+                          {participant.participant_code}
+                        </span>
+                        {locked ? (
+                          <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-900 text-xs font-bold">
+                            <CheckCircle2 className="w-3 h-3 text-emerald-700" aria-hidden="true" />
+                            已評分 (Locked)
+                          </span>
+                        ) : (
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold ${
+                              darkMode
+                                ? "bg-amber-500/20 text-amber-200"
+                                : "bg-amber-100 text-amber-900"
+                            }`}
+                          >
+                            <Clock className="w-3 h-3" aria-hidden="true" />
+                            待評分
+                          </span>
+                        )}
+                      </div>
+
+                      <div className="text-base sm:text-lg font-bold truncate text-[var(--ink-primary)]">
+                        {participant.name_or_class}
+                      </div>
+                      <div className="text-sm truncate mt-0.5 text-[var(--ink-muted)]">
+                        {participant.performance_item}
+                      </div>
+                    </div>
+
+                    <div className="flex items-center gap-2 shrink-0">
+                      {locked ? (
+                        <div className="text-right">
+                          <div className="text-xs font-bold text-emerald-600 flex items-center justify-end gap-1">
+                            <Star
+                              className="w-3.5 h-3.5 text-[var(--judge-accent)] fill-current"
+                              aria-hidden="true"
+                            />
+                            總分
+                          </div>
+                          <div
+                            className={`text-lg font-extrabold tabular-nums ${
+                              darkMode ? "text-emerald-300" : "text-emerald-800"
+                            }`}
+                          >
+                            {locked.weightedTotal.toFixed(2)}
+                          </div>
+                        </div>
+                      ) : (
+                        <span className="px-4 py-2 rounded-full bg-[var(--judge-accent)] text-[var(--judge-on-accent)] text-xs sm:text-sm font-extrabold">
+                          評分
+                        </span>
+                      )}
+                      <ChevronRight
+                        className="w-5 h-5 text-[var(--ink-muted)]"
+                        aria-hidden="true"
+                      />
+                    </div>
+                  </button>
+                );
+              })
+            )}
+          </section>
+        )}
       </main>
     </div>
   );
