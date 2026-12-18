@@ -516,9 +516,29 @@ export function ScoringForm({
           </div>
 
           {lockedSubmission ? (
-            <div className="inline-flex items-center gap-2 px-5 h-12 rounded-xl bg-emerald-100 text-emerald-900 font-bold text-sm sm:text-base border border-emerald-300">
-              <Lock className="w-4 h-4" aria-hidden="true" />
-              <span>已評分鎖定</span>
+            <div className="flex items-center gap-2.5">
+              <div
+                className={`items-center gap-1.5 px-3.5 h-12 rounded-xl font-bold text-sm border ${
+                  hasNextPending ? "hidden sm:inline-flex" : "inline-flex"
+                } ${
+                  darkMode
+                    ? "bg-emerald-950/60 text-emerald-200 border-emerald-500/40"
+                    : "bg-emerald-100 text-emerald-900 border-emerald-300"
+                }`}
+              >
+                <Lock className="w-4 h-4" aria-hidden="true" />
+                <span>已評分鎖定</span>
+              </div>
+              {hasNextPending && (
+                <button
+                  type="button"
+                  onClick={onNextPending}
+                  className="h-12 px-5 sm:px-7 rounded-xl bg-[var(--judge-accent)] hover:bg-[var(--judge-accent-hover)] text-[var(--judge-on-accent)] font-bold text-sm sm:text-base flex items-center justify-center gap-2 shadow-sm transition-colors cursor-pointer"
+                >
+                  <span>評分下一組</span>
+                  <ArrowRight className="w-4 h-4" aria-hidden="true" />
+                </button>
+              )}
             </div>
           ) : (
             <button

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import {
   CheckCircle2,
@@ -69,6 +69,18 @@ export function JudgeWorkspace() {
   const [filterMode, setFilterMode] = useState<FilterMode>("all");
   const [darkMode, setDarkMode] = useState(false);
 
+  const hasLoadedGroupsOnceRef = useRef(false);
+  const prevOpenCountRef = useRef(0);
+  const prevGroupStatusMapRef = useRef<
+    Map<string, CompetitionGroupRow["status"]>
+  >(new Map());
+  const selectedGroupIdRef = useRef<string>("");
+  const autoJumpGroupIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    selectedGroupIdRef.current = selectedGroupId;
+  }, [selectedGroupId]);
+
   const supabaseReady = isSupabaseConfigured();
 
   // Initialize judgeCode & optional webhook from URL or localStorage
@@ -117,24 +129,53 @@ export function JudgeWorkspace() {
       }
       try {
         const list = await fetchCompetitionGroups(code);
-        setGroups(list);
-        setGroupsInitialized(true);
+        const sortedList = [...list].sort((a, b) => {
+          const orderDiff = Number(a.sort_order ?? 0) - Number(b.sort_order ?? 0);
+          if (orderDiff !== 0) return orderDiff;
+          return (
+            new Date(a.created_at).getTime() - new Date(b.created_at).getTime()
+          );
+        });
+        const openList = sortedList.filter((g) => g.status === "active");
 
-        const openList = list.filter((g) => g.status === "active");
-        setSelectedGroupId((prev) => {
-          if (openList.length === 0) return "";
-          if (openList.length === 1) return openList[0].id;
-          if (prev && openList.some((g) => g.id === prev)) return prev;
-          if (queryGroup) {
+        let nextGroupId = "";
+        if (openList.length === 1) {
+          nextGroupId = openList[0].id;
+        } else if (openList.length > 1) {
+          const currentId = selectedGroupIdRef.current;
+          if (currentId && openList.some((g) => g.id === currentId)) {
+            nextGroupId = currentId;
+          } else if (queryGroup) {
             const matched = openList.find(
               (g) =>
                 g.id === queryGroup ||
                 g.group_name.toLowerCase() === queryGroup.toLowerCase()
             );
-            if (matched) return matched.id;
+            nextGroupId = matched ? matched.id : openList[0].id;
+          } else {
+            nextGroupId = openList[0].id;
           }
-          return openList[0].id;
-        });
+        }
+
+        if (hasLoadedGroupsOnceRef.current && nextGroupId) {
+          const transitionedFromDraft =
+            prevGroupStatusMapRef.current.get(nextGroupId) === "draft";
+          const transitionedFromWaiting = prevOpenCountRef.current === 0;
+          if (transitionedFromDraft || transitionedFromWaiting) {
+            autoJumpGroupIdRef.current = nextGroupId;
+          }
+        }
+
+        hasLoadedGroupsOnceRef.current = true;
+        prevOpenCountRef.current = openList.length;
+        prevGroupStatusMapRef.current = new Map(
+          sortedList.map((g) => [g.id, g.status])
+        );
+        selectedGroupIdRef.current = nextGroupId;
+
+        setGroups(list);
+        setGroupsInitialized(true);
+        setSelectedGroupId(nextGroupId);
       } catch (err) {
         setGroupsInitialized(true);
         if (!options?.silent) {
@@ -195,6 +236,22 @@ export function JudgeWorkspace() {
       try {
         const nextBundle = await fetchJudgeGroupBundle(group, code);
         setBundle(nextBundle);
+
+        if (autoJumpGroupIdRef.current === nextBundle.group.id) {
+          autoJumpGroupIdRef.current = null;
+          const firstTarget =
+            nextBundle.participants.find(
+              (p) => !nextBundle.submissionsByParticipant[p.id]
+            ) ??
+            nextBundle.participants[0] ??
+            null;
+          if (firstTarget) {
+            setSelectedParticipantId(firstTarget.id);
+            if (typeof window !== "undefined") {
+              window.scrollTo({ top: 0 });
+            }
+          }
+        }
       } catch (err) {
         setErrorMsg(
           err instanceof Error
@@ -223,6 +280,11 @@ export function JudgeWorkspace() {
 
   const handleEnterJudge = (code: string) => {
     const trimmed = code.trim();
+    hasLoadedGroupsOnceRef.current = false;
+    prevOpenCountRef.current = 0;
+    prevGroupStatusMapRef.current = new Map();
+    selectedGroupIdRef.current = "";
+    autoJumpGroupIdRef.current = null;
     setJudgeCode(trimmed);
     window.localStorage.setItem(JUDGE_CODE_STORAGE_KEY, trimmed);
     setSelectedParticipantId(null);
@@ -231,6 +293,11 @@ export function JudgeWorkspace() {
 
   const handleSwitchJudge = () => {
     window.localStorage.removeItem(JUDGE_CODE_STORAGE_KEY);
+    hasLoadedGroupsOnceRef.current = false;
+    prevOpenCountRef.current = 0;
+    prevGroupStatusMapRef.current = new Map();
+    selectedGroupIdRef.current = "";
+    autoJumpGroupIdRef.current = null;
     setJudgeCode("");
     setSelectedParticipantId(null);
     setSelectedGroupId("");
