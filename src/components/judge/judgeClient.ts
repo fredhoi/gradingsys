@@ -9,6 +9,7 @@ import {
   saveWebhookUrl,
   sendSubmitScoreWebhook,
 } from "@/lib/webhookClient";
+import { fetchAllSupabaseRestRows } from "@/lib/supabasePagination";
 import type {
   CompetitionGroupRow,
   GroupCriterionRow,
@@ -396,6 +397,21 @@ async function supabaseRestRequest<T>(
   return JSON.parse(text) as T;
 }
 
+async function supabaseRestFetchAll<T>(pathWithQuery: string): Promise<T[]> {
+  const cfg = getSupabaseConfig();
+  if (!cfg) throw new Error("Supabase not configured.");
+
+  return fetchAllSupabaseRestRows<T>({
+    baseUrl: cfg.url,
+    path: pathWithQuery,
+    headers: {
+      apikey: cfg.anonKey,
+      Authorization: `Bearer ${cfg.anonKey}`,
+      Accept: "application/json",
+    },
+  });
+}
+
 async function resolveJudgeSeat(
   groupId: string,
   groupName: string,
@@ -750,21 +766,28 @@ export async function fetchJudgeGroupBundle(
     supabaseRestRequest<GroupCriterionRow[]>(
       `group_criteria?group_id=eq.${encodedGroupId}&order=sort_order.asc,name.asc`
     ),
-    supabaseRestRequest<ParticipantRow[]>(
-      `participants?group_id=eq.${encodedGroupId}&order=display_order.asc,participant_code.asc`
+    supabaseRestFetchAll<ParticipantRow>(
+      `participants?group_id=eq.${encodedGroupId}&order=display_order.asc,participant_code.asc,id.asc`
     ),
-    supabaseRestRequest<ScoreSubmissionRow[]>(
-      `score_submissions?group_id=eq.${encodedGroupId}&judge_id=eq.${encodedJudgeId}&select=id,group_id,participant_id,judge_id,weighted_total,is_locked,submitted_at,locked_at`
+    supabaseRestFetchAll<ScoreSubmissionRow>(
+      `score_submissions?group_id=eq.${encodedGroupId}&judge_id=eq.${encodedJudgeId}&select=id,group_id,participant_id,judge_id,weighted_total,is_locked,submitted_at,locked_at&order=id.asc`
     ),
   ]);
 
   const submissionIds = submissions.map((s) => s.id);
   let scoreItems: ScoreItemRow[] = [];
   if (submissionIds.length > 0) {
-    const inList = submissionIds.map((id) => encodeURIComponent(id)).join(",");
-    scoreItems = await supabaseRestRequest<ScoreItemRow[]>(
-      `score_items?submission_id=in.(${inList})`
-    );
+    const chunkSize = 100;
+    const chunks: ScoreItemRow[][] = [];
+    for (let i = 0; i < submissionIds.length; i += chunkSize) {
+      const slice = submissionIds.slice(i, i + chunkSize);
+      const inList = slice.map((id) => encodeURIComponent(id)).join(",");
+      const chunkRows = await supabaseRestFetchAll<ScoreItemRow>(
+        `score_items?submission_id=in.(${inList})&order=id.asc`
+      );
+      chunks.push(chunkRows);
+    }
+    scoreItems = chunks.flat();
   }
 
   const itemsBySubmission = new Map<string, LockedScoreItemView[]>();

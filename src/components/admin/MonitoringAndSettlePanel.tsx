@@ -164,18 +164,31 @@ export function MonitoringAndSettlePanel({
         itemsBySubmission.set(item.submission_id, list);
       }
 
+      const expectedCriterionNames = criteria.map((c) => c.name.trim());
+      const missingDetails: string[] = [];
+
       const participantInputs = participants.map((p) => {
         const pSubmissions = submissions
           .filter((s) => s.participant_id === p.id)
           .map((s) => {
             const judgeCode = judgeById.get(s.judge_id)?.judge_code ?? s.judge_id;
             const items = itemsBySubmission.get(s.id) ?? [];
+            const mappedScores = items.map((si) => ({
+              name: (criterionById.get(si.criterion_id)?.name ?? si.criterion_name).trim(),
+              score: Number(si.score),
+            }));
+            const presentNames = new Set(mappedScores.map((ms) => ms.name));
+            const missingNames = expectedCriterionNames.filter(
+              (cName) => !presentNames.has(cName)
+            );
+            if (missingNames.length > 0 && missingDetails.length < 5) {
+              missingDetails.push(
+                `${judgeCode} 對「${p.participant_code} - ${p.name_or_class}」缺少項目「${missingNames.join("、")}」`
+              );
+            }
             return {
               judgeId: judgeCode,
-              scores: items.map((si) => ({
-                name: si.criterion_name,
-                score: Number(si.score),
-              })),
+              scores: mappedScores,
             };
           });
 
@@ -188,6 +201,12 @@ export function MonitoringAndSettlePanel({
           isOvertime: Boolean(p.is_overtime),
         };
       });
+
+      if (missingDetails.length > 0) {
+        throw new Error(
+          `部分評分明細資料不完整（已載入 ${scoreItems.length} 筆明細，共 ${submissions.length} 筆評分）：${missingDetails.join("；")}。請先點擊「重新整理」，若仍缺漏請退回該評審重評。`
+        );
+      }
 
       const engineResult: GroupSettlementResult = settleGroup({
         groupName: group.group_name,

@@ -15,6 +15,7 @@ import {
   calculateJudgeWeightedScore,
   type CriterionConfig,
 } from "@/lib/scoringEngine";
+import { fetchAllSupabaseRestRows } from "@/lib/supabasePagination";
 
 export interface AdminSession {
   mode: "supabase" | "demo";
@@ -475,6 +476,7 @@ async function supabaseRest<T>(
   };
 
   const res = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, {
+    cache: "no-store",
     ...options,
     headers,
   });
@@ -493,6 +495,22 @@ async function supabaseRest<T>(
   const text = await res.text();
   if (!text) return undefined as T;
   return JSON.parse(text) as T;
+}
+
+async function supabaseRestFetchAll<T>(
+  session: AdminSession,
+  path: string
+): Promise<T[]> {
+  const token = session.accessToken ?? SUPABASE_ANON_KEY;
+  return fetchAllSupabaseRestRows<T>({
+    baseUrl: SUPABASE_URL,
+    path,
+    headers: {
+      apikey: SUPABASE_ANON_KEY,
+      Authorization: `Bearer ${token}`,
+      Accept: "application/json",
+    },
+  });
 }
 
 // ----------------------------------------------------------------------------
@@ -603,25 +621,25 @@ export async function fetchGroupBundle(
       session,
       `special_awards?group_id=eq.${encodedId}&select=*&order=sort_order.asc`
     ),
-    supabaseRest<ParticipantRow[]>(
+    supabaseRestFetchAll<ParticipantRow>(
       session,
-      `participants?group_id=eq.${encodedId}&select=*&order=display_order.asc,participant_code.asc`
+      `participants?group_id=eq.${encodedId}&select=*&order=display_order.asc,participant_code.asc,id.asc`
     ),
-    supabaseRest<GroupJudgeRow[]>(
+    supabaseRestFetchAll<GroupJudgeRow>(
       session,
-      `group_judges?group_id=eq.${encodedId}&select=*&order=judge_code.asc`
+      `group_judges?group_id=eq.${encodedId}&select=*&order=judge_code.asc,id.asc`
     ),
-    supabaseRest<ScoreSubmissionRow[]>(
+    supabaseRestFetchAll<ScoreSubmissionRow>(
       session,
-      `score_submissions?group_id=eq.${encodedId}&select=*`
+      `score_submissions?group_id=eq.${encodedId}&select=*&order=id.asc`
     ),
-    supabaseRest<ScoreItemRow[]>(
+    supabaseRestFetchAll<ScoreItemRow>(
       session,
-      `score_items?group_id=eq.${encodedId}&select=*`
+      `score_items?group_id=eq.${encodedId}&select=*&order=id.asc`
     ),
-    supabaseRest<SettlementResultRow[]>(
+    supabaseRestFetchAll<SettlementResultRow>(
       session,
-      `settlement_results?group_id=eq.${encodedId}&select=*&order=rank_number.asc.nullslast,participant_code.asc`
+      `settlement_results?group_id=eq.${encodedId}&select=*&order=rank_number.asc.nullslast,participant_code.asc,id.asc`
     ),
   ]);
 
@@ -1076,13 +1094,13 @@ export async function previewGlobalJudgeReduction(
 
   const [groups, allJudges, allSubmissions] = await Promise.all([
     fetchAllGroups(session),
-    supabaseRest<Array<{ id: string; group_id: string; judge_code: string }>>(
+    supabaseRestFetchAll<{ id: string; group_id: string; judge_code: string }>(
       session,
-      "group_judges?select=id,group_id,judge_code"
+      "group_judges?select=id,group_id,judge_code&order=id.asc"
     ),
-    supabaseRest<Array<{ id: string; group_id: string; judge_id: string }>>(
+    supabaseRestFetchAll<{ id: string; group_id: string; judge_id: string }>(
       session,
-      "score_submissions?select=id,group_id,judge_id"
+      "score_submissions?select=id,group_id,judge_id&order=id.asc"
     ),
   ]);
 
@@ -1265,10 +1283,10 @@ export async function dispatchGlobalJudges(
 
   const [groups, allJudges, allSubmissions] = await Promise.all([
     fetchAllGroups(session),
-    supabaseRest<GroupJudgeRow[]>(session, "group_judges?select=*"),
-    supabaseRest<Array<{ id: string; group_id: string; judge_id: string }>>(
+    supabaseRestFetchAll<GroupJudgeRow>(session, "group_judges?select=*&order=id.asc"),
+    supabaseRestFetchAll<{ id: string; group_id: string; judge_id: string }>(
       session,
-      "score_submissions?select=id,group_id,judge_id"
+      "score_submissions?select=id,group_id,judge_id&order=id.asc"
     ),
   ]);
 
@@ -1864,11 +1882,12 @@ export async function fetchSavedClassSizesByName(
   }
 
   try {
-    const rows = await supabaseRest<
-      Array<{ name_or_class: string; total_class_size: number | null }>
-    >(
+    const rows = await supabaseRestFetchAll<{
+      name_or_class: string;
+      total_class_size: number | null;
+    }>(
       session,
-      "participants?total_class_size=not.is.null&select=name_or_class,total_class_size"
+      "participants?total_class_size=not.is.null&select=name_or_class,total_class_size&order=id.asc"
     );
     for (const row of rows) {
       const key = row.name_or_class.trim();
@@ -2008,17 +2027,17 @@ export async function fetchGroupRecordSummaries(
     await Promise.all([
       fetchGlobalJudgeCount(session),
       fetchAllGroups(session),
-      supabaseRest<Array<{ id: string; group_id: string }>>(
+      supabaseRestFetchAll<{ id: string; group_id: string }>(
         session,
-        "participants?select=id,group_id"
+        "participants?select=id,group_id&order=id.asc"
       ),
-      supabaseRest<JudgeGroupProgressRow[]>(
+      supabaseRestFetchAll<JudgeGroupProgressRow>(
         session,
-        "judge_group_progress?select=judge_id,group_id,status,total_participants,scored_count"
+        "judge_group_progress?select=judge_id,group_id,status,total_participants,scored_count&order=group_id.asc,judge_id.asc"
       ).catch(() => [] as JudgeGroupProgressRow[]),
-      supabaseRest<Array<{ id: string; group_id: string; judge_id: string }>>(
+      supabaseRestFetchAll<{ id: string; group_id: string; judge_id: string }>(
         session,
-        "score_submissions?select=id,group_id,judge_id"
+        "score_submissions?select=id,group_id,judge_id&order=id.asc"
       ).catch(() => [] as Array<{ id: string; group_id: string; judge_id: string }>),
     ]);
 
